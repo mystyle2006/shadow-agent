@@ -27,6 +27,7 @@ def get_video_info(video_path: str) -> dict:
         "width": int(video["width"]),
         "height": int(video["height"]),
         "fps": round(num / den, 3),
+        "fps_exact": video["avg_frame_rate"],  # 정확한 분수 형태 (concat 시 타임베이스 정합을 위해 반올림 없이 사용)
         "sample_rate": int(audio["sample_rate"]) if audio else 44100,
     }
 
@@ -198,28 +199,39 @@ def _wrap(text: str, max_chars: int) -> list[str]:
     return lines[:3]  # 최대 3줄
 
 
-def _dt_lines(text: str, size: int, color: str, y_center: str,
-              video_width: int, box_color: str = "black@0.72", border: int = 8) -> list[str]:
-    """긴 텍스트는 자동 줄바꿈해서 drawtext 필터 리스트 반환"""
-    max_chars = max(20, int(video_width * 0.88 / (size * 0.56)))
-    lines = _wrap(text, max_chars)
-    line_h = size + 6
-    total_h = line_h * len(lines)
+def _dt_subtitle_block(text_en: str, text_ko: str, fs_en: int, fs_ko: int,
+                        video_width: int, video_height: int) -> list[str]:
+    """영어 자막(위) + 한글 자막(아래)을 화면 하단에 공백 없이 붙여서 표시.
+    영어는 흰색, 한글은 노란색 박스로 구분한다. 텍스트가 없는 쪽은 생략된다."""
+    max_chars_en = max(10, int(video_width * 0.88 / (fs_en * 0.56)))
+    max_chars_ko = max(10, int(video_width * 0.88 / (fs_ko * 0.95)))
+    lines_en = _wrap(text_en, max_chars_en) if text_en else []
+    lines_ko = _wrap(text_ko, max_chars_ko) if text_ko else []
+
+    line_h_en = fs_en + 16
+    line_h_ko = fs_ko + 16
+    total_h = line_h_en * len(lines_en) + line_h_ko * len(lines_ko)
+    y_top = f"h*0.94-{total_h}"
+
     result = []
-    for i, line in enumerate(lines):
-        y = f"({y_center})-{total_h // 2}+{i * line_h}"
-        result.append(_dt(line, size, color, "(w-text_w)/2", y, box_color, border))
+    for i, line in enumerate(lines_en):
+        y = f"({y_top})+{i * line_h_en}"
+        result.append(_dt(line, fs_en, "white", "(w-text_w)/2", y, box_color="black@0.75", border=14))
+    offset = len(lines_en) * line_h_en
+    for i, line in enumerate(lines_ko):
+        y = f"({y_top})+{offset + i * line_h_ko}"
+        result.append(_dt(line, fs_ko, "#ffd43a", "(w-text_w)/2", y, box_color="black@0.85", border=14))
     return result
 
 
-def _counter_dt(clip_dur: float, total: int, size: int = 28) -> str:
+def _counter_dt(clip_dur: float, total: int, size: int = 48) -> str:
     """반복 횟수 카운터 drawtext (우측 상단, 동적 계산)"""
     expr = f"%{{eif\\:floor(t/{clip_dur:.4f})+1\\:d}}/{total}"
     return (
         f"drawtext=fontfile='{FONT}':text='{expr}'"
         f":fontsize={size}:fontcolor=yellow"
-        f":box=1:boxcolor=black@0.65:boxborderw=8"
-        f":x=w-text_w-16:y=16"
+        f":box=1:boxcolor=black@0.65:boxborderw=14"
+        f":x=w-text_w-40:y=40"
     )
 
 
@@ -262,6 +274,35 @@ def _loop(base: str, clip_dur: float, n: int, vf: str | None, output_path: str):
     _encode(cmd)
 
 
+def _intro_card(w: int, h: int, fps: str, duration: float, lines: list[str], output_path: str):
+    """검은 배경 + 여러 줄 텍스트로 된 인트로 카드 클립 생성 (무음 오디오 포함)"""
+    # 한글(전각)=1.0, 영문/숫자/기호(반각)=0.55 가중치로 가장 긴 줄의 폭을 추정해
+    # 화면 밖으로 잘리지 않는 한도 내에서 최대한 크게 키운다.
+    weighted_lens = [sum(1.0 if ord(c) >= 0x1100 else 0.55 for c in line) for line in lines]
+    fs_by_width = int(w * 0.92 / max(weighted_lens))
+    fs = max(36, min(64, h // 12, fs_by_width))
+    line_h = fs + 22
+    total_h = line_h * len(lines)
+    parts = []
+    for i, line in enumerate(lines):
+        size = fs + 6 if i == 0 else fs
+        color = "white" if i == 0 else "#d0d0d0"
+        y = f"(h-{total_h})/2+{i * line_h}"
+        parts.append(_dt(line, size, color, "(w-text_w)/2", y, box_color="black@0"))
+    cmd = [
+        FFMPEG, "-y",
+        "-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r={fps}:d={duration}",
+        "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo",
+        "-vf", ",".join(parts),
+        "-t", str(duration),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+        "-c:a", "aac", "-ar", "44100", "-ac", "2",
+        "-shortest",
+        output_path,
+    ]
+    _encode(cmd)
+
+
 def concat_clips(clip_paths: list[str], output_path: str):
     list_file = output_path + ".txt"
     with open(list_file, "w") as f:
@@ -289,6 +330,20 @@ def build_video(
         all_clips: list[str] = []
         n = len(sentences)
 
+        info = get_video_info(input_path)
+        w, h = info["width"], info["height"]
+
+        prog(0, "인트로 카드 생성 중...")
+        intro = os.path.join(tmp, "intro.mp4")
+        _intro_card(w, h, info["fps_exact"], 3.0, [
+            "쉐도잉 방법",
+            "1. 해석,영자막 없이 3회 듣기",
+            "2. 해석 보면서 3회 듣기",
+            f"3. 해석,영자막 보면서 {repeat_count}회 반복",
+            f"4. 해석, 영자막 없이 {repeat_count}회 반복 쉐도잉 연습",
+        ], intro)
+        all_clips.append(intro)
+
         for idx, s in enumerate(sentences):
             prog(int(88 * idx / n), f"문장 {idx + 1}/{n} 처리 중...")
 
@@ -296,11 +351,9 @@ def build_video(
             text_en         = s["text"]
             text_ko         = s.get("meaning", "")
 
-            info = get_video_info(input_path)
-            w, h  = info["width"], info["height"]
-            fs_ko = max(22, min(36, h // 20))
-            fs_en = max(20, min(32, h // 24))
-            fs_ct = max(20, min(28, h // 26))
+            fs_ko = max(48, min(72, h // 10))
+            fs_en = max(44, min(64, h // 12))
+            fs_ct = max(36, min(56, h // 14))
 
             # ── Phase 1: 자막 없이 × 3 ──────────────────────────────
             p1 = os.path.join(tmp, f"s{idx}_p1.mp4")
@@ -315,7 +368,7 @@ def build_video(
             # ── Phase 2: 한국어 뜻만 × 3 ────────────────────────────
             p2 = os.path.join(tmp, f"s{idx}_p2.mp4")
             if text_ko:
-                vf2 = ",".join(_dt_lines(text_ko, fs_ko, "white", "h*0.86", w))
+                vf2 = ",".join(_dt_subtitle_block("", text_ko, fs_en, fs_ko, w, h))
             else:
                 vf2 = None
             _cut(input_path, start, end, vf2, p2)
@@ -323,17 +376,14 @@ def build_video(
 
             # ── Phase 3: 뜻 + 영어 자막 + 카운터 × N ────────────────
             p3 = os.path.join(tmp, f"s{idx}_p3.mp4")
-            parts3: list[str] = []
-            parts3 += _dt_lines(text_en, fs_en, "#d0d0d0", "h*0.76", w)
-            if text_ko:
-                parts3 += _dt_lines(text_ko, fs_ko, "white", "h*0.88", w)
+            parts3: list[str] = _dt_subtitle_block(text_en, text_ko, fs_en, fs_ko, w, h)
             parts3.append(_counter_dt(loop_dur, repeat_count, fs_ct))
             _loop(p1, loop_dur, repeat_count, ",".join(parts3), p3)
             all_clips.append(p3)
 
             # ── Phase 4: 카운터만 × N ────────────────────────────────
             p4 = os.path.join(tmp, f"s{idx}_p4.mp4")
-            _loop(p1, loop_dur, repeat_count, _counter_dt(loop_dur, repeat_count, max(22, min(28, h // 26))), p4)
+            _loop(p1, loop_dur, repeat_count, _counter_dt(loop_dur, repeat_count, fs_ct), p4)
             all_clips.append(p4)
 
         prog(92, "영상 합치는 중...")
