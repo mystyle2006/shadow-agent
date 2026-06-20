@@ -19,11 +19,17 @@ h1{font-size:1.4rem;color:#fff;margin-bottom:.2rem}
 .upload .hint{font-size:.76rem;color:#444;margin-top:.3rem}
 .fname{margin-top:.5rem;color:#3b82f6;font-size:.8rem;min-height:1em}
 input[type=file]{display:none}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
 select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;border-radius:6px;padding:.45rem .7rem;font-size:.85rem;cursor:pointer}
 .btn{width:100%;padding:.8rem;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:background .2s}
 .btn:hover:not(:disabled){background:#2563eb}
 .btn:disabled{background:#1a1a1a;color:#444;cursor:not-allowed}
+
+/* 영상 포맷 안내 */
+.format-info{background:#0f1a0f;border:1px solid #1a2e1a;border-radius:8px;padding:.75rem 1rem;margin-top:.75rem}
+.format-info .fi-title{font-size:.75rem;color:#4ade80;margin-bottom:.45rem;font-weight:600}
+.format-steps{display:flex;flex-direction:column;gap:.25rem}
+.format-step{font-size:.76rem;color:#666;display:flex;gap:.5rem}
+.format-step .fs-badge{background:#1a2e1a;color:#4ade80;border-radius:4px;padding:.1rem .4rem;font-size:.7rem;white-space:nowrap;flex-shrink:0}
 
 /* 진행 */
 .prog-card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.1rem 1.25rem;margin-bottom:.875rem}
@@ -37,9 +43,9 @@ select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;bord
 
 /* 선택 툴바 */
 .sel-bar{position:sticky;top:0;z-index:20;background:#0f0f0f;border-bottom:1px solid #1e1e1e;padding:.75rem 0;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
-.sel-count{font-size:.9rem;color:#aaa;flex:1}
+.sel-count{font-size:.9rem;color:#aaa;flex:1;min-width:120px}
 .sel-count strong{color:#fff}
-.sel-count span{color:#555;font-size:.8rem}
+.sel-hint{color:#555;font-size:.78rem;display:block;margin-top:.1rem}
 .btn-make{padding:.55rem 1.2rem;background:#3b82f6;color:#fff;border:none;border-radius:7px;font-size:.85rem;font-weight:600;cursor:pointer;transition:background .2s;white-space:nowrap}
 .btn-make:hover:not(:disabled){background:#2563eb}
 .btn-make:disabled{background:#1a1a1a;color:#444;cursor:not-allowed}
@@ -60,7 +66,9 @@ video{width:100%;display:block;max-height:340px}
 .s-num{font-size:.72rem;font-weight:700;color:#555;min-width:1.4rem;flex-shrink:0;margin-top:.2rem;text-align:right}
 .sentence-card.checked .s-num{color:#3b82f6}
 .s-body{flex:1;min-width:0}
-.s-text{font-size:.92rem;color:#f0f0f0;line-height:1.55;margin-bottom:.45rem}
+.s-text{font-size:.92rem;color:#f0f0f0;line-height:1.55;margin-bottom:.3rem}
+.s-meaning{font-size:.83rem;color:#7dd3fc;margin-bottom:.4rem;line-height:1.45}
+.sentence-card.checked .s-meaning{color:#93c5fd}
 .s-meta{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 .s-time{font-size:.73rem;color:#555;font-family:monospace}
 .play-btn{padding:.25rem .65rem;background:#1e1e2e;color:#a855f7;border:1px solid #3b2a5a;border-radius:5px;font-size:.76rem;cursor:pointer;transition:background .15s}
@@ -82,7 +90,7 @@ video{width:100%;display:block;max-height:340px}
 <body>
 <div class="wrap">
   <h1>🎧 쉐도잉 영상 생성기</h1>
-  <p class="sub">AI가 문장을 추출하면 원하는 것을 선택해 나만의 쉐도잉 영상을 만드세요</p>
+  <p class="sub">AI가 문장과 뜻을 추출하면 원하는 것을 선택해 나만의 쉐도잉 영상을 만드세요</p>
 
   <!-- 업로드 패널 -->
   <div id="uploadPanel">
@@ -96,19 +104,45 @@ video{width:100%;display:block;max-height:340px}
       </div>
       <input type="file" id="fi" accept="video/*">
     </div>
+
     <div class="card">
-      <span class="label">언어</span>
-      <select id="lang">
-        <option value="auto">자동 감지</option>
-        <option value="en">영어</option>
-        <option value="ko">한국어</option>
-        <option value="ja">일본어</option>
-        <option value="zh">중국어</option>
-        <option value="es">스페인어</option>
-        <option value="fr">프랑스어</option>
-        <option value="de">독일어</option>
-      </select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:.875rem">
+        <div>
+          <span class="label">언어</span>
+          <select id="lang">
+            <option value="auto">자동 감지</option>
+            <option value="en">영어</option>
+            <option value="ko">한국어</option>
+            <option value="ja">일본어</option>
+            <option value="zh">중국어</option>
+            <option value="es">스페인어</option>
+            <option value="fr">프랑스어</option>
+            <option value="de">독일어</option>
+          </select>
+        </div>
+        <div>
+          <span class="label">반복 횟수 (N)</span>
+          <select id="reps">
+            <option value="5">5회</option>
+            <option value="10" selected>10회</option>
+            <option value="15">15회</option>
+            <option value="20">20회</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 영상 포맷 안내 -->
+      <div class="format-info">
+        <div class="fi-title">📋 문장별 영상 구성</div>
+        <div class="format-steps">
+          <div class="format-step"><span class="fs-badge">× 3</span>자막 없이 재생 — 온전히 귀로 듣기</div>
+          <div class="format-step"><span class="fs-badge">× 3</span>한국어 뜻만 표시 — 의미 확인하며 듣기</div>
+          <div class="format-step"><span class="fs-badge">× N</span>한국어 뜻 + 영어 자막 + 반복 횟수 표시</div>
+          <div class="format-step"><span class="fs-badge">× N</span>반복 횟수만 표시 — 자막 없이 쉐도잉</div>
+        </div>
+      </div>
     </div>
+
     <button class="btn" id="startBtn" disabled onclick="startExtract()">영상을 먼저 선택해주세요</button>
   </div>
 
@@ -125,25 +159,15 @@ video{width:100%;display:block;max-height:340px}
 
   <!-- 선택 + 결과 패널 -->
   <div id="selectionPanel" style="display:none">
-    <!-- 비디오 플레이어 -->
     <div class="video-wrap">
       <video id="mainVideo" controls preload="metadata"></video>
     </div>
 
-    <!-- 툴바 -->
+    <!-- 선택 툴바 -->
     <div class="sel-bar">
       <div class="sel-count">
-        <strong id="selNum">0</strong>개 선택
-        <span id="selHint">— 원하는 문장을 선택하고 영상을 만드세요</span>
-      </div>
-      <div style="display:flex;gap:.5rem;align-items:center">
-        <span class="label" style="margin:0;white-space:nowrap">반복</span>
-        <select id="reps" style="width:70px">
-          <option value="5">5회</option>
-          <option value="10" selected>10회</option>
-          <option value="15">15회</option>
-          <option value="20">20회</option>
-        </select>
+        <div><strong id="selNum">0</strong>개 선택됨</div>
+        <span class="sel-hint" id="selHint">원하는 문장을 선택하고 영상을 만드세요</span>
       </div>
       <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
       <button class="btn-reset" onclick="resetSelection()">초기화</button>
@@ -168,10 +192,8 @@ video{width:100%;display:block;max-height:340px}
 
 <script>
 let file = null, jobId = null, buildPollId = null;
-let currentEndTime = null, endCheckId = null, currentPlayBtn = null, currentPlayCard = null;
-let allSentences = [];
+let endCheckId = null, currentPlayBtn = null, currentPlayCard = null;
 
-/* ── 파일 선택 ── */
 const fi = document.getElementById('fi');
 const drop = document.getElementById('drop');
 fi.onchange = e => e.target.files[0] && setFile(e.target.files[0]);
@@ -194,84 +216,76 @@ async function startExtract() {
   document.getElementById('extractProg').style.display = 'block';
   document.getElementById('selectionPanel').style.display = 'none';
   document.getElementById('errEl').style.display = 'none';
-  setExtractProgress(0, '업로드 중...');
+  setExtractProg(0, '업로드 중...');
 
   const fd = new FormData();
   fd.append('video', file);
   fd.append('language', document.getElementById('lang').value);
 
   const res = await fetch('/process', { method: 'POST', body: fd });
-  const data = await res.json();
-  jobId = data.job_id;
-
+  const { job_id } = await res.json();
+  jobId = job_id;
   document.getElementById('mainVideo').src = `/video/${jobId}`;
 
-  const pollId = setInterval(async () => {
+  const pid = setInterval(async () => {
     const s = await fetch(`/status/${jobId}`).then(r => r.json());
-    setExtractProgress(s.progress, s.message);
-
+    setExtractProg(s.progress, s.message);
     if (s.status === 'done') {
-      clearInterval(pollId);
+      clearInterval(pid);
       document.getElementById('extractProg').style.display = 'none';
-      const sData = await fetch(`/sentences/${jobId}`).then(r => r.json());
-      allSentences = sData.sentences;
-      renderSentences(allSentences);
+      const { sentences } = await fetch(`/sentences/${jobId}`).then(r => r.json());
+      renderSentences(sentences);
       document.getElementById('selectionPanel').style.display = 'block';
     } else if (s.status === 'error') {
-      clearInterval(pollId);
+      clearInterval(pid);
       document.getElementById('extractProg').style.display = 'none';
-      showError(s.message);
+      showErr(s.message);
       document.getElementById('startBtn').disabled = false;
       document.getElementById('startBtn').textContent = '다시 시도';
     }
   }, 1800);
 }
 
-function setExtractProgress(p, msg) {
+function setExtractProg(p, msg) {
   document.getElementById('extractFill').style.width = p + '%';
   document.getElementById('extractMsg').textContent = msg;
 }
 
-/* ── 문장 렌더링 ── */
-function fmt(sec) {
-  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
+/* ── 문장 카드 렌더링 ── */
+function fmt(s) {
+  return `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 }
 
-function renderSentences(sentences) {
-  const list = document.getElementById('sentenceList');
-  list.innerHTML = '';
-  sentences.forEach((s, i) => {
-    const phrasalHtml = s.phrasal_verbs && s.phrasal_verbs.length
-      ? `<div class="phrasal-wrap">${s.phrasal_verbs.map(pv =>
-          `<div class="phrasal-tag"><strong>📌 ${pv.verb}</strong>${pv.meaning}</div>`
-        ).join('')}</div>`
-      : '';
+function renderSentences(list) {
+  const el = document.getElementById('sentenceList');
+  el.innerHTML = '';
+  list.forEach((s, i) => {
+    const pv = (s.phrasal_verbs || []).map(p =>
+      `<div class="phrasal-tag"><strong>📌 ${p.verb}</strong>${p.meaning}</div>`
+    ).join('');
 
     const card = document.createElement('div');
     card.className = 'sentence-card';
     card.id = `card-${i}`;
-    card.onclick = (e) => {
-      if (e.target.classList.contains('play-btn')) return;
-      toggleCheck(i);
-    };
+    card.onclick = e => { if (!e.target.classList.contains('play-btn')) toggleCheck(i); };
     card.innerHTML = `
       <div class="s-top">
-        <input type="checkbox" class="s-check" id="chk-${i}" onclick="e => e.stopPropagation()" onchange="toggleCheck(${i})">
+        <input type="checkbox" class="s-check" id="chk-${i}" onchange="toggleCheck(${i})">
         <span class="s-num">${i + 1}</span>
         <div class="s-body">
           <div class="s-text">${s.text}</div>
+          ${s.meaning ? `<div class="s-meaning">🇰🇷 ${s.meaning}</div>` : ''}
           <div class="s-meta">
-            <span class="s-time">${fmt(s.start)} – ${fmt(s.end)} · ${(s.end - s.start).toFixed(1)}초</span>
-            <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i}, ${s.start}, ${s.end})">▶ 미리듣기</button>
+            <span class="s-time">${fmt(s.start)} – ${fmt(s.end)} · ${(s.end-s.start).toFixed(1)}초</span>
+            <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i},${s.start},${s.end})">▶ 미리듣기</button>
           </div>
           ${s.reason ? `<div class="s-reason">${s.reason}</div>` : ''}
-          ${phrasalHtml}
+          ${pv ? `<div class="phrasal-wrap">${pv}</div>` : ''}
         </div>
       </div>`;
-    list.appendChild(card);
+    el.appendChild(card);
   });
-  updateSelCount();
+  updateCount();
 }
 
 function toggleCheck(i) {
@@ -279,45 +293,42 @@ function toggleCheck(i) {
   const card = document.getElementById(`card-${i}`);
   chk.checked = !chk.checked;
   card.classList.toggle('checked', chk.checked);
-  updateSelCount();
+  updateCount();
 }
 
-function updateSelCount() {
-  const checked = document.querySelectorAll('.s-check:checked');
-  const n = checked.length;
+function updateCount() {
+  const n = document.querySelectorAll('.s-check:checked').length;
   document.getElementById('selNum').textContent = n;
   document.getElementById('makeBtn').disabled = n === 0;
   document.getElementById('selHint').textContent =
-    n === 0 ? '— 원하는 문장을 선택하고 영상을 만드세요'
-    : n === 1 ? '— 문장을 더 선택하거나 바로 만들 수 있어요'
-    : `— 선택 완료 시 영상 만들기를 눌러주세요`;
+    n === 0 ? '원하는 문장을 선택하고 영상을 만드세요'
+    : `${n}개 선택 — 영상 만들기를 눌러주세요`;
 }
 
 /* ── 미리듣기 ── */
 const video = document.getElementById('mainVideo');
 
-function playSegment(idx, start, end) {
+function playSegment(i, start, end) {
   if (endCheckId) clearInterval(endCheckId);
   if (currentPlayBtn) currentPlayBtn.classList.remove('playing');
   if (currentPlayCard) currentPlayCard.classList.remove('playing');
 
-  const btn = document.getElementById(`pbtn-${idx}`);
-  const card = document.getElementById(`card-${idx}`);
+  const btn = document.getElementById(`pbtn-${i}`);
+  const card = document.getElementById(`card-${i}`);
   btn.classList.add('playing');
   card.classList.add('playing');
   currentPlayBtn = btn;
   currentPlayCard = card;
-  currentEndTime = end;
 
   video.currentTime = start;
   video.play();
 
   endCheckId = setInterval(() => {
-    if (video.currentTime >= currentEndTime) {
+    if (video.currentTime >= end) {
       video.pause();
       clearInterval(endCheckId);
       btn.classList.remove('playing');
-      if (currentPlayCard) currentPlayCard.classList.remove('playing');
+      card.classList.remove('playing');
     }
   }, 50);
 }
@@ -327,35 +338,31 @@ async function startBuild() {
   const indices = [...document.querySelectorAll('.s-check:checked')]
     .map(el => parseInt(el.id.replace('chk-', '')));
 
-  const buildSec = document.getElementById('buildSection');
-  buildSec.style.display = 'block';
+  const n = parseInt(document.getElementById('reps').value);
+  document.getElementById('buildSection').style.display = 'block';
   document.getElementById('dlBtn').style.display = 'none';
-  document.getElementById('buildTitle').textContent = `${indices.length}개 문장으로 영상 생성 중...`;
+  document.getElementById('buildTitle').textContent =
+    `${indices.length}개 문장 × (3 + 3 + ${n} + ${n})회 구성으로 영상 생성 중...`;
   document.getElementById('makeBtn').disabled = true;
-  setBuildProgress(0, '시작 중...');
+  setBuildProg(0, '시작 중...');
 
   const res = await fetch('/build', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      job_id: jobId,
-      sentence_indices: indices,
-      repeat_count: parseInt(document.getElementById('reps').value),
-    }),
+    body: JSON.stringify({ job_id: jobId, sentence_indices: indices, repeat_count: n }),
   });
   const { build_id } = await res.json();
 
   if (buildPollId) clearInterval(buildPollId);
   buildPollId = setInterval(async () => {
     const d = await fetch(`/build-status/${build_id}`).then(r => r.json());
-    setBuildProgress(d.progress, d.message);
-
+    setBuildProg(d.progress, d.message);
     if (d.status === 'done') {
       clearInterval(buildPollId);
       document.getElementById('buildTitle').textContent = '영상 완성!';
-      const dlBtn = document.getElementById('dlBtn');
-      dlBtn.href = `/download/${build_id}`;
-      dlBtn.style.display = 'inline-block';
+      const dl = document.getElementById('dlBtn');
+      dl.href = `/download/${build_id}`;
+      dl.style.display = 'inline-block';
       document.getElementById('makeBtn').disabled = false;
     } else if (d.status === 'error') {
       clearInterval(buildPollId);
@@ -366,7 +373,7 @@ async function startBuild() {
   }, 1800);
 }
 
-function setBuildProgress(p, msg) {
+function setBuildProg(p, msg) {
   document.getElementById('buildFill').style.width = p + '%';
   document.getElementById('buildMsg').textContent = msg;
 }
@@ -374,15 +381,14 @@ function setBuildProgress(p, msg) {
 /* ── 초기화 ── */
 function resetSelection() {
   document.querySelectorAll('.s-check').forEach(el => el.checked = false);
-  document.querySelectorAll('.sentence-card').forEach(el => {
-    el.classList.remove('checked', 'playing');
-  });
+  document.querySelectorAll('.sentence-card').forEach(el =>
+    el.classList.remove('checked', 'playing'));
   document.getElementById('buildSection').style.display = 'none';
   if (buildPollId) clearInterval(buildPollId);
-  updateSelCount();
+  updateCount();
 }
 
-function showError(msg) {
+function showErr(msg) {
   const el = document.getElementById('errEl');
   el.textContent = '오류: ' + msg;
   el.style.display = 'block';

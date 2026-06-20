@@ -9,7 +9,10 @@ import anthropic
 
 FFMPEG = "/usr/local/opt/ffmpeg-full/bin/ffmpeg"
 FFPROBE = "/usr/local/opt/ffmpeg-full/bin/ffprobe"
+FONT   = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
 
+
+# ── 공통 유틸 ──────────────────────────────────────────────────────────
 
 def get_video_info(video_path: str) -> dict:
     result = subprocess.run(
@@ -30,14 +33,14 @@ def get_video_info(video_path: str) -> dict:
 
 def extract_audio(video_path: str, output_path: str):
     subprocess.run(
-        [FFMPEG, "-y", "-i", video_path, "-vn", "-ar", "16000", "-ac", "1", "-f", "wav", output_path],
+        [FFMPEG, "-y", "-i", video_path,
+         "-vn", "-ar", "16000", "-ac", "1", "-f", "wav", output_path],
         capture_output=True, check=True,
     )
 
 
 def transcribe(audio_path: str, language: str) -> list[dict]:
     from faster_whisper import WhisperModel
-
     lang = None if language == "auto" else language
     model = WhisperModel("base", device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
@@ -51,8 +54,9 @@ def transcribe(audio_path: str, language: str) -> list[dict]:
     ]
 
 
+# ── Claude 문장 추출 ───────────────────────────────────────────────────
+
 def extract_sentences(segments: list[dict]) -> list[dict]:
-    """쉐도잉에 적합한 문장을 최대한 많이 추출 (최소 10개 이상)"""
     client = anthropic.Anthropic()
 
     lines = "\n".join(
@@ -88,7 +92,8 @@ def extract_sentences(segments: list[dict]) -> list[dict]:
   "selected": [
     {{
       "index": 인덱스숫자,
-      "reason": "선정 이유 (한국어 1~2문장, 발음/억양/표현 측면 구체적으로)",
+      "meaning": "한국어 뜻 (1줄, 자연스럽게)",
+      "reason": "선정 이유 (한국어 1~2문장, 발음/억양/표현 측면 구체적으로. 필요시 뜻 언급)",
       "phrasal_verbs": [
         {{"verb": "phrasal verb 원형", "meaning": "이 문장에서의 의미와 뉘앙스 (한국어)"}}
       ]
@@ -99,46 +104,154 @@ def extract_sentences(segments: list[dict]) -> list[dict]:
 
     response = client.messages.create(
         model="claude-sonnet-4-6",
-        max_tokens=4096,
+        max_tokens=8192,
         messages=[{"role": "user", "content": prompt}],
     )
 
     text = response.content[0].text
-    m = re.search(r'\{.*\}', text, re.DOTALL)
-    if not m:
-        raise ValueError(f"Claude 응답 파싱 실패: {text}")
 
-    data = json.loads(m.group())
-    seen = set()
-    result = []
-    for item in data["selected"]:
-        idx = max(0, min(item["index"], max_count - 1))
+    # JSON 추출 — 잘린 경우 완전한 마지막 항목까지만 복구
+    def parse_response(raw: str) -> list:
+        m = re.search(r'\{.*\}', raw, re.DOTALL)
+        if m:
+            try:
+                return json.loads(m.group())["selected"]
+            except json.JSONDecodeError:
+                pass
+
+        # 잘린 JSON 복구: 완전한 객체만 추출
+        items = re.findall(r'\{[^{}]*"index"\s*:\s*\d+[^{}]*\}', raw, re.DOTALL)
+        recovered = []
+        for item in items:
+            try:
+                recovered.append(json.loads(item))
+            except json.JSONDecodeError:
+                continue
+        if recovered:
+            return recovered
+        raise ValueError(f"Claude 응답 파싱 실패: {raw[:300]}")
+
+    selected_raw = parse_response(text)
+    seen, result = set(), []
+    for item in selected_raw:
+        idx = max(0, min(item["index"], len(segments) - 1))
         if idx in seen:
             continue
         seen.add(idx)
         result.append({
             **segments[idx],
-            "reason": item.get("reason", ""),
+            "meaning":       item.get("meaning", ""),
+            "reason":        item.get("reason", ""),
             "phrasal_verbs": item.get("phrasal_verbs", []),
         })
-
     return result
 
 
-def cut_segment(video_path: str, start: float, end: float, output_path: str):
-    duration = end - start
-    subprocess.run(
-        [
-            FFMPEG, "-y",
-            "-ss", str(start), "-i", video_path,
-            "-t", str(duration),
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-            "-c:a", "aac", "-ar", "44100", "-ac", "2",
-            "-avoid_negative_ts", "make_zero",
-            output_path,
-        ],
-        capture_output=True, check=True,
+# ── FFmpeg 헬퍼 ────────────────────────────────────────────────────────
+
+def _esc(text: str) -> str:
+    """FFmpeg drawtext 값(single-quote 안)에서 특수문자 이스케이프"""
+    return (
+        text.replace("\\", "\\\\")
+            .replace("'",  "’")   # 작은따옴표 → 오른쪽 따옴표 (파싱 오류 방지)
+            .replace(":",  "\\:")
+            .replace("[",  "\\[")
+            .replace("]",  "\\]")
+            .replace("%",  "\\%")
     )
+
+
+def _dt(text: str, size: int, color: str, x: str, y: str, box_color: str = "black@0.72", border: int = 8) -> str:
+    """drawtext 필터 조각 생성"""
+    return (
+        f"drawtext=fontfile='{FONT}':text='{_esc(text)}'"
+        f":fontsize={size}:fontcolor={color}"
+        f":box=1:boxcolor={box_color}:boxborderw={border}"
+        f":x={x}:y={y}"
+    )
+
+
+def _wrap(text: str, max_chars: int) -> list[str]:
+    """텍스트를 단어 경계에서 max_chars 길이로 줄바꿈"""
+    words = text.split()
+    lines, cur = [], []
+    length = 0
+    for w in words:
+        add = len(w) + (1 if cur else 0)
+        if length + add <= max_chars:
+            cur.append(w)
+            length += add
+        else:
+            if cur:
+                lines.append(" ".join(cur))
+            cur, length = [w], len(w)
+    if cur:
+        lines.append(" ".join(cur))
+    return lines[:3]  # 최대 3줄
+
+
+def _dt_lines(text: str, size: int, color: str, y_center: str,
+              video_width: int, box_color: str = "black@0.72", border: int = 8) -> list[str]:
+    """긴 텍스트는 자동 줄바꿈해서 drawtext 필터 리스트 반환"""
+    max_chars = max(20, int(video_width * 0.88 / (size * 0.56)))
+    lines = _wrap(text, max_chars)
+    line_h = size + 6
+    total_h = line_h * len(lines)
+    result = []
+    for i, line in enumerate(lines):
+        y = f"({y_center})-{total_h // 2}+{i * line_h}"
+        result.append(_dt(line, size, color, "(w-text_w)/2", y, box_color, border))
+    return result
+
+
+def _counter_dt(clip_dur: float, total: int, size: int = 28) -> str:
+    """반복 횟수 카운터 drawtext (우측 상단, 동적 계산)"""
+    expr = f"%{{eif\\:floor(t/{clip_dur:.4f})+1\\:d}}/{total}"
+    return (
+        f"drawtext=fontfile='{FONT}':text='{expr}'"
+        f":fontsize={size}:fontcolor=yellow"
+        f":box=1:boxcolor=black@0.65:boxborderw=8"
+        f":x=w-text_w-16:y=16"
+    )
+
+
+def _encode(args: list):
+    subprocess.run(args, capture_output=True, check=True)
+
+
+def _cut(video_path: str, start: float, end: float, vf: str | None, output_path: str):
+    """원본에서 구간 잘라내기 (vf 있으면 오버레이 포함)"""
+    cmd = [
+        FFMPEG, "-y",
+        "-ss", str(start), "-i", video_path,
+        "-t", str(end - start),
+    ]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += [
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+        "-c:a", "aac", "-ar", "44100", "-ac", "2",
+        "-avoid_negative_ts", "make_zero",
+        output_path,
+    ]
+    _encode(cmd)
+
+
+def _loop(base: str, clip_dur: float, n: int, vf: str | None, output_path: str):
+    """base 클립을 n회 루프하면서 vf 오버레이 적용"""
+    cmd = [
+        FFMPEG, "-y",
+        "-stream_loop", str(n - 1), "-i", base,
+        "-t", str(clip_dur * n),
+    ]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += [
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+        "-c:a", "aac",
+        output_path,
+    ]
+    _encode(cmd)
 
 
 def concat_clips(clip_paths: list[str], output_path: str):
@@ -146,12 +259,12 @@ def concat_clips(clip_paths: list[str], output_path: str):
     with open(list_file, "w") as f:
         for p in clip_paths:
             f.write(f"file '{p}'\n")
-    subprocess.run(
-        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", list_file, "-c", "copy", output_path],
-        capture_output=True, check=True,
-    )
+    _encode([FFMPEG, "-y", "-f", "concat", "-safe", "0",
+             "-i", list_file, "-c", "copy", output_path])
     os.unlink(list_file)
 
+
+# ── 영상 생성 ──────────────────────────────────────────────────────────
 
 def build_video(
     input_path: str,
@@ -166,27 +279,63 @@ def build_video(
 
     with tempfile.TemporaryDirectory() as tmp:
         all_clips: list[str] = []
-        for s_idx, sentence in enumerate(sentences):
-            prog(
-                int(90 * s_idx / len(sentences)),
-                f"구간 자르는 중... {s_idx + 1}/{len(sentences)}",
-            )
-            clip = os.path.join(tmp, f"s{s_idx}.mp4")
-            cut_segment(input_path, sentence["start"], sentence["end"], clip)
-            for _ in range(repeat_count):
-                all_clips.append(clip)
+        n = len(sentences)
+
+        for idx, s in enumerate(sentences):
+            prog(int(88 * idx / n), f"문장 {idx + 1}/{n} 처리 중...")
+
+            start, end      = s["start"], s["end"]
+            dur             = end - start
+            text_en         = s["text"]
+            text_ko         = s.get("meaning", "")
+
+            info = get_video_info(input_path)
+            w, h  = info["width"], info["height"]
+            fs_ko = max(22, min(36, h // 20))
+            fs_en = max(20, min(32, h // 24))
+            fs_ct = max(20, min(28, h // 26))
+
+            # ── Phase 1: 자막 없이 × 3 ──────────────────────────────
+            p1 = os.path.join(tmp, f"s{idx}_p1.mp4")
+            _cut(input_path, start, end, None, p1)
+            all_clips += [p1] * 3
+
+            # ── Phase 2: 한국어 뜻만 × 3 ────────────────────────────
+            p2 = os.path.join(tmp, f"s{idx}_p2.mp4")
+            if text_ko:
+                vf2 = ",".join(_dt_lines(text_ko, fs_ko, "white", "h*0.86", w))
+            else:
+                vf2 = None
+            _cut(input_path, start, end, vf2, p2)
+            all_clips += [p2] * 3
+
+            # ── Phase 3: 뜻 + 영어 자막 + 카운터 × N ────────────────
+            p3 = os.path.join(tmp, f"s{idx}_p3.mp4")
+            parts3: list[str] = []
+            parts3 += _dt_lines(text_en, fs_en, "#d0d0d0", "h*0.76", w)
+            if text_ko:
+                parts3 += _dt_lines(text_ko, fs_ko, "white", "h*0.88", w)
+            parts3.append(_counter_dt(dur, repeat_count, fs_ct))
+            _loop(p1, dur, repeat_count, ",".join(parts3), p3)
+            all_clips.append(p3)
+
+            # ── Phase 4: 카운터만 × N ────────────────────────────────
+            p4 = os.path.join(tmp, f"s{idx}_p4.mp4")
+            _loop(p1, dur, repeat_count, _counter_dt(dur, repeat_count, max(22, min(28, h // 26))), p4)
+            all_clips.append(p4)
 
         prog(92, "영상 합치는 중...")
         concat_clips(all_clips, output_path)
         prog(100, "완료!")
 
 
+# ── 추출 전용 (영상 생성 없음) ─────────────────────────────────────────
+
 def extract_only(
     input_path: str,
     language: str = "auto",
     on_progress: Callable[[int, str], None] | None = None,
 ) -> list[dict]:
-    """STT + 문장 추출만 수행 (영상 생성 없음)"""
     def prog(p: int, msg: str):
         if on_progress:
             on_progress(p, msg)
@@ -205,8 +354,7 @@ def extract_only(
                 "영상에 명확한 음성이 있는지, 언어 설정이 맞는지 확인해주세요."
             )
 
-        prog(50, f"AI가 쉐도잉 문장 추출 중... (전체 {len(segments)}개 구간 분석)")
+        prog(50, f"AI가 문장 추출 중... (전체 {len(segments)}개 구간 분석)")
         sentences = extract_sentences(segments)
-
         prog(100, f"{len(sentences)}개 문장 추출 완료")
         return sentences
