@@ -127,6 +127,18 @@ async def history():
     return {"jobs": items}
 
 
+@app.delete("/history/{job_id}")
+async def delete_history(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404)
+    input_path = Path(jobs[job_id].get("input_path", ""))
+    if input_path.exists():
+        input_path.unlink()
+    (JOBS_DIR / f"{job_id}.json").unlink(missing_ok=True)
+    del jobs[job_id]
+    return {"ok": True}
+
+
 @app.get("/video/{job_id}")
 async def get_video(job_id: str):
     if job_id not in jobs:

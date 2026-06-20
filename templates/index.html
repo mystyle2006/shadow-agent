@@ -32,10 +32,13 @@ select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;bord
 .format-step .fs-badge{background:#1a2e1a;color:#4ade80;border-radius:4px;padding:.1rem .4rem;font-size:.7rem;white-space:nowrap;flex-shrink:0}
 
 /* 히스토리 */
-.history-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem .8rem;margin-top:.5rem;background:#101010;border:1px solid #232323;border-radius:8px;cursor:pointer;transition:border-color .15s,background .15s}
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem .8rem;margin-top:.5rem;background:#101010;border:1px solid #232323;border-radius:8px;transition:border-color .15s,background .15s}
 .history-item:hover{border-color:#3b82f6;background:#0d1a2e}
+.hi-info{display:flex;align-items:center;gap:.75rem;flex:1;min-width:0;cursor:pointer;overflow:hidden}
 .hi-name{font-size:.85rem;color:#e0e0e0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hi-meta{font-size:.74rem;color:#666;white-space:nowrap;flex-shrink:0}
+.hi-del{background:none;border:none;color:#555;cursor:pointer;font-size:.85rem;padding:.25rem .5rem;border-radius:5px;flex-shrink:0;transition:all .15s}
+.hi-del:hover{color:#f87171;background:#2a1010}
 
 /* 진행 */
 .prog-card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.1rem 1.25rem;margin-bottom:.875rem}
@@ -48,7 +51,8 @@ select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;bord
 .err{color:#f87171;font-size:.82rem;padding:.7rem 1rem;background:#1a0a0a;border:1px solid #3a1010;border-radius:8px;margin-bottom:.875rem}
 
 /* 선택 툴바 */
-.sel-bar{position:sticky;top:0;z-index:20;background:#0f0f0f;border-bottom:1px solid #1e1e1e;padding:.75rem 0;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.sticky-top{position:sticky;top:0;z-index:20;background:#0d0d0d}
+.sel-bar{background:#0f0f0f;border-bottom:1px solid #1e1e1e;padding:.75rem 0;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .sel-count{font-size:.9rem;color:#aaa;flex:1;min-width:120px}
 .sel-count strong{color:#fff}
 .sel-hint{color:#555;font-size:.78rem;display:block;margin-top:.1rem}
@@ -180,20 +184,22 @@ video{width:100%;display:block;max-height:340px}
 
   <!-- 선택 + 결과 패널 -->
   <div id="selectionPanel" style="display:none">
-    <div class="video-wrap">
-      <video id="mainVideo" controls preload="metadata"></video>
-    </div>
-
-    <!-- 선택 툴바 -->
-    <div class="sel-bar">
-      <div class="sel-count">
-        <div><strong id="selNum">0</strong>개 선택됨</div>
-        <span class="sel-hint" id="selHint">원하는 문장을 선택하고 영상을 만드세요</span>
+    <div class="sticky-top">
+      <div class="video-wrap">
+        <video id="mainVideo" controls preload="metadata"></video>
       </div>
-      <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
-      <button class="btn-reset" onclick="resetSelection()">초기화</button>
-      <button class="btn-reset" onclick="goToUpload()">🏠 처음으로</button>
-      <button class="btn-reset" id="filterBtn" onclick="toggleFilter()">🔍 선택한 문장만</button>
+
+      <!-- 선택 툴바 -->
+      <div class="sel-bar">
+        <div class="sel-count">
+          <div><strong id="selNum">0</strong>개 선택됨</div>
+          <span class="sel-hint" id="selHint">원하는 문장을 선택하고 영상을 만드세요</span>
+        </div>
+        <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
+        <button class="btn-reset" onclick="resetSelection()">초기화</button>
+        <button class="btn-reset" onclick="goToUpload()">🏠 처음으로</button>
+        <button class="btn-reset" id="filterBtn" onclick="toggleFilter()">🔍 선택한 문장만</button>
+      </div>
     </div>
 
     <!-- 빌드 진행 -->
@@ -242,11 +248,20 @@ async function loadHistory() {
   if (!list.length) { card.style.display = 'none'; return; }
   card.style.display = 'block';
   el.innerHTML = list.map(j => `
-    <div class="history-item" onclick="loadFromHistory('${j.job_id}')">
-      <span class="hi-name">${j.filename}</span>
-      <span class="hi-meta">${fmtDate(j.created_at)} · 문장 ${j.sentence_count}개</span>
+    <div class="history-item">
+      <div class="hi-info" onclick="loadFromHistory('${j.job_id}')">
+        <span class="hi-name">${j.filename}</span>
+        <span class="hi-meta">${fmtDate(j.created_at)} · 문장 ${j.sentence_count}개</span>
+      </div>
+      <button class="hi-del" onclick="deleteHistory('${j.job_id}')" title="기록과 영상 파일 삭제">🗑</button>
     </div>
   `).join('');
+}
+
+async function deleteHistory(jid) {
+  if (!confirm('이 추출 기록과 업로드된 영상 파일을 삭제할까요? 되돌릴 수 없습니다.')) return;
+  await fetch(`/history/${jid}`, { method: 'DELETE' });
+  loadHistory();
 }
 
 function fmtDate(iso) {
