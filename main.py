@@ -5,10 +5,11 @@ from threading import Thread
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
 
-from processor import process_video
+from processor import build_video, extract_only
 
 app = FastAPI()
 
@@ -17,7 +18,8 @@ OUTPUT_DIR = Path("outputs")
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 
-jobs: dict[str, dict] = {}
+jobs: dict[str, dict] = {}    # 추출 작업
+builds: dict[str, dict] = {}  # 영상 생성 작업
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -25,37 +27,41 @@ async def home():
     return Path("templates/index.html").read_text(encoding="utf-8")
 
 
+# ── 1단계: 업로드 + 문장 추출 ──────────────────────────────────────────
+
 @app.post("/process")
-async def start(
-    background_tasks: BackgroundTasks,
+async def process(
     video: UploadFile = File(...),
     language: str = Form(default="auto"),
-    repeat_count: int = Form(default=10),
 ):
     job_id = uuid.uuid4().hex[:10]
     suffix = Path(video.filename or "video.mp4").suffix or ".mp4"
     input_path = UPLOAD_DIR / f"{job_id}{suffix}"
-    output_path = OUTPUT_DIR / f"{job_id}_shadowing.mp4"
-
     input_path.write_bytes(await video.read())
-    jobs[job_id] = {"status": "queued", "progress": 0, "message": "대기 중..."}
+
+    jobs[job_id] = {
+        "status": "processing",
+        "progress": 0,
+        "message": "대기 중...",
+        "input_path": str(input_path),
+        "sentences": None,
+    }
 
     def run():
-        try:
-            process_video(
-                str(input_path),
-                str(output_path),
-                language=language,
-                repeat_count=repeat_count,
-                on_progress=lambda p, m: jobs.update(
-                    {job_id: {"status": "processing", "progress": p, "message": m}}
-                ),
-            )
-            jobs[job_id] = {"status": "done", "progress": 100, "message": "완료!"}
-        except Exception as e:
-            jobs[job_id] = {"status": "error", "progress": 0, "message": str(e)}
+        def on_progress(p, m):
+            jobs[job_id].update({"progress": p, "message": m})
 
-    # BackgroundTasks blocks uploads — run in thread so file upload returns immediately
+        try:
+            sentences = extract_only(str(input_path), language=language, on_progress=on_progress)
+            jobs[job_id].update({
+                "status": "done",
+                "progress": 100,
+                "message": f"{len(sentences)}개 문장 추출 완료",
+                "sentences": sentences,
+            })
+        except Exception as e:
+            jobs[job_id].update({"status": "error", "progress": 0, "message": str(e)})
+
     Thread(target=run, daemon=True).start()
     return {"job_id": job_id}
 
@@ -63,13 +69,80 @@ async def start(
 @app.get("/status/{job_id}")
 async def status(job_id: str):
     if job_id not in jobs:
+        raise HTTPException(404)
+    j = jobs[job_id]
+    return {
+        "status": j["status"],
+        "progress": j["progress"],
+        "message": j["message"],
+        "sentence_count": len(j["sentences"]) if j["sentences"] else 0,
+    }
+
+
+@app.get("/sentences/{job_id}")
+async def get_sentences(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404)
+    return {"sentences": jobs[job_id].get("sentences") or []}
+
+
+@app.get("/video/{job_id}")
+async def get_video(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404)
+    p = Path(jobs[job_id]["input_path"])
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="video/mp4")
+
+
+# ── 2단계: 선택한 문장으로 영상 생성 ────────────────────────────────────
+
+class BuildRequest(BaseModel):
+    job_id: str
+    sentence_indices: list[int]
+    repeat_count: int = 10
+
+
+@app.post("/build")
+async def build(req: BuildRequest):
+    if req.job_id not in jobs:
         raise HTTPException(404, "job not found")
-    return jobs[job_id]
+
+    sentences_all = jobs[req.job_id].get("sentences") or []
+    selected = [sentences_all[i] for i in req.sentence_indices if i < len(sentences_all)]
+    if not selected:
+        raise HTTPException(400, "선택된 문장이 없습니다")
+
+    input_path = jobs[req.job_id]["input_path"]
+    build_id = uuid.uuid4().hex[:10]
+    output_path = OUTPUT_DIR / f"{build_id}_shadowing.mp4"
+
+    builds[build_id] = {"status": "processing", "progress": 0, "message": "영상 생성 시작..."}
+
+    def run():
+        def on_progress(p, m):
+            builds[build_id].update({"progress": p, "message": m})
+        try:
+            build_video(input_path, str(output_path), selected, req.repeat_count, on_progress)
+            builds[build_id].update({"status": "done", "progress": 100, "message": "완료!"})
+        except Exception as e:
+            builds[build_id].update({"status": "error", "progress": 0, "message": str(e)})
+
+    Thread(target=run, daemon=True).start()
+    return {"build_id": build_id}
 
 
-@app.get("/download/{job_id}")
-async def download(job_id: str):
-    output_path = OUTPUT_DIR / f"{job_id}_shadowing.mp4"
-    if not output_path.exists():
-        raise HTTPException(404, "파일 없음")
-    return FileResponse(output_path, filename="shadowing.mp4", media_type="video/mp4")
+@app.get("/build-status/{build_id}")
+async def build_status(build_id: str):
+    if build_id not in builds:
+        raise HTTPException(404)
+    return builds[build_id]
+
+
+@app.get("/download/{build_id}")
+async def download(build_id: str):
+    p = OUTPUT_DIR / f"{build_id}_shadowing.mp4"
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p, filename="shadowing.mp4", media_type="video/mp4")

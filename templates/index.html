@@ -6,110 +6,175 @@
 <title>쉐도잉 영상 생성기</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d0d;color:#e0e0e0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem}
-.wrap{width:100%;max-width:540px}
-h1{font-size:1.5rem;color:#fff;margin-bottom:.25rem}
-.sub{color:#666;font-size:.875rem;margin-bottom:1.75rem}
-.card{background:#161616;border:1px solid #242424;border-radius:12px;padding:1.4rem;margin-bottom:.875rem}
-.label{display:block;font-size:.8rem;color:#888;margin-bottom:.5rem}
-.upload{border:2px dashed #2a2a2a;border-radius:8px;padding:2rem 1rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d0d;color:#e0e0e0;min-height:100vh;padding:1.5rem 1rem}
+.wrap{width:100%;max-width:700px;margin:0 auto}
+h1{font-size:1.4rem;color:#fff;margin-bottom:.2rem}
+.sub{color:#555;font-size:.82rem;margin-bottom:1.5rem}
+
+.card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.25rem;margin-bottom:.875rem}
+.label{display:block;font-size:.78rem;color:#777;margin-bottom:.45rem}
+.upload{border:2px dashed #2a2a2a;border-radius:8px;padding:1.75rem 1rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
 .upload:hover,.upload.over{border-color:#3b82f6;background:#0d1a2e}
-.upload .ico{font-size:2rem;margin-bottom:.5rem}
-.upload .hint{font-size:.78rem;color:#555;margin-top:.35rem}
-.fname{margin-top:.6rem;color:#3b82f6;font-size:.82rem;min-height:1em}
+.upload .ico{font-size:1.8rem;margin-bottom:.4rem}
+.upload .hint{font-size:.76rem;color:#444;margin-top:.3rem}
+.fname{margin-top:.5rem;color:#3b82f6;font-size:.8rem;min-height:1em}
 input[type=file]{display:none}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:.875rem}
-select{width:100%;background:#0d0d0d;border:1px solid #2a2a2a;color:#e0e0e0;border-radius:6px;padding:.5rem .75rem;font-size:.875rem;cursor:pointer}
-.slider-row{display:flex;align-items:center;gap:.75rem;margin-top:.25rem}
-input[type=range]{flex:1;accent-color:#3b82f6}
-.sval{font-size:.875rem;color:#3b82f6;min-width:2.5rem;text-align:right}
-.btn{width:100%;padding:.875rem;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:.95rem;font-weight:600;cursor:pointer;transition:background .2s;margin-top:.25rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;border-radius:6px;padding:.45rem .7rem;font-size:.85rem;cursor:pointer}
+.btn{width:100%;padding:.8rem;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:background .2s}
 .btn:hover:not(:disabled){background:#2563eb}
-.btn:disabled{background:#1f1f1f;color:#444;cursor:not-allowed}
-.prog-wrap{display:none;margin-top:.875rem}
-.prog-bg{background:#1a1a1a;border-radius:999px;height:6px;overflow:hidden;margin:.75rem 0 .5rem}
-.prog-fill{background:#3b82f6;height:100%;border-radius:999px;transition:width .4s;width:0%}
-.prog-msg{font-size:.82rem;color:#777}
-.dl{display:none;width:100%;padding:.875rem;background:#16a34a;color:#fff;border:none;border-radius:8px;font-size:.95rem;font-weight:600;cursor:pointer;text-align:center;text-decoration:none;margin-top:.875rem}
-.dl:hover{background:#15803d}
-.err{display:none;color:#f87171;font-size:.82rem;padding:.75rem 1rem;background:#1a0a0a;border:1px solid #3a1010;border-radius:8px;margin-top:.875rem}
-.steps{display:flex;gap:.5rem;margin-bottom:1.75rem;flex-wrap:wrap}
-.step{font-size:.75rem;color:#555;padding:.25rem .6rem;background:#161616;border-radius:999px;border:1px solid #222}
+.btn:disabled{background:#1a1a1a;color:#444;cursor:not-allowed}
+
+/* 진행 */
+.prog-card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.1rem 1.25rem;margin-bottom:.875rem}
+.prog-bg{background:#1a1a1a;border-radius:999px;height:5px;overflow:hidden;margin:.5rem 0 .4rem}
+.prog-fill{height:100%;border-radius:999px;transition:width .4s;width:0%}
+.prog-fill.blue{background:#3b82f6}
+.prog-fill.green{background:#22c55e}
+.prog-label{font-size:.75rem;color:#555;margin-bottom:.2rem}
+.prog-msg{font-size:.8rem;color:#666}
+.err{color:#f87171;font-size:.82rem;padding:.7rem 1rem;background:#1a0a0a;border:1px solid #3a1010;border-radius:8px;margin-bottom:.875rem}
+
+/* 선택 툴바 */
+.sel-bar{position:sticky;top:0;z-index:20;background:#0f0f0f;border-bottom:1px solid #1e1e1e;padding:.75rem 0;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.sel-count{font-size:.9rem;color:#aaa;flex:1}
+.sel-count strong{color:#fff}
+.sel-count span{color:#555;font-size:.8rem}
+.btn-make{padding:.55rem 1.2rem;background:#3b82f6;color:#fff;border:none;border-radius:7px;font-size:.85rem;font-weight:600;cursor:pointer;transition:background .2s;white-space:nowrap}
+.btn-make:hover:not(:disabled){background:#2563eb}
+.btn-make:disabled{background:#1a1a1a;color:#444;cursor:not-allowed}
+.btn-reset{padding:.55rem 1rem;background:transparent;color:#666;border:1px solid #2a2a2a;border-radius:7px;font-size:.85rem;cursor:pointer;transition:all .2s;white-space:nowrap}
+.btn-reset:hover{color:#aaa;border-color:#444}
+
+/* 비디오 */
+.video-wrap{background:#000;border-radius:12px;overflow:hidden;margin-bottom:1rem;border:1px solid #222}
+video{width:100%;display:block;max-height:340px}
+
+/* 문장 카드 */
+.sentence-card{background:#161616;border:1px solid #222;border-radius:10px;padding:1rem 1.1rem;margin-bottom:.6rem;transition:border-color .15s,background .15s;cursor:pointer}
+.sentence-card:hover{border-color:#333;background:#1a1a1a}
+.sentence-card.checked{border-color:#3b82f6;background:#0d1a2e}
+.sentence-card.playing{border-color:#a855f7}
+.s-top{display:flex;align-items:flex-start;gap:.75rem}
+.s-check{width:18px;height:18px;accent-color:#3b82f6;cursor:pointer;flex-shrink:0;margin-top:.15rem}
+.s-num{font-size:.72rem;font-weight:700;color:#555;min-width:1.4rem;flex-shrink:0;margin-top:.2rem;text-align:right}
+.sentence-card.checked .s-num{color:#3b82f6}
+.s-body{flex:1;min-width:0}
+.s-text{font-size:.92rem;color:#f0f0f0;line-height:1.55;margin-bottom:.45rem}
+.s-meta{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.s-time{font-size:.73rem;color:#555;font-family:monospace}
+.play-btn{padding:.25rem .65rem;background:#1e1e2e;color:#a855f7;border:1px solid #3b2a5a;border-radius:5px;font-size:.76rem;cursor:pointer;transition:background .15s}
+.play-btn:hover,.play-btn.playing{background:#3b2a5a;color:#d8b4fe}
+.s-reason{margin-top:.6rem;padding:.5rem .75rem;background:#111;border-left:2px solid #2a2a2a;border-radius:0 5px 5px 0;font-size:.78rem;color:#777;line-height:1.55}
+.sentence-card.checked .s-reason{border-left-color:#1d4ed8}
+.phrasal-wrap{margin-top:.5rem;display:flex;flex-direction:column;gap:.3rem}
+.phrasal-tag{font-size:.76rem;background:#1a1207;border:1px solid #3d2e0a;border-radius:5px;padding:.3rem .65rem;color:#d4a24c;line-height:1.45}
+.phrasal-tag strong{color:#f0c060;margin-right:.35rem}
+
+/* 빌드 결과 */
+#buildSection{display:none}
+.dl-btn{display:inline-block;padding:.65rem 1.4rem;background:#16a34a;color:#fff;border:none;border-radius:8px;font-size:.88rem;font-weight:600;cursor:pointer;text-decoration:none;transition:background .2s}
+.dl-btn:hover{background:#15803d}
+.build-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem}
+.build-title{font-size:.9rem;color:#aaa}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>🎧 쉐도잉 영상 생성기</h1>
-  <p class="sub">AI가 최적 문장 10개를 선택해 구간 반복 영상을 만들어 드립니다</p>
+  <p class="sub">AI가 문장을 추출하면 원하는 것을 선택해 나만의 쉐도잉 영상을 만드세요</p>
 
-  <div class="steps">
-    <span class="step">① 영상 업로드</span>
-    <span class="step">② 음성 인식</span>
-    <span class="step">③ AI 문장 선택</span>
-    <span class="step">④ 반복 영상 생성</span>
-    <span class="step">⑤ 다운로드</span>
-  </div>
-
-  <div class="card">
-    <span class="label">영상 파일</span>
-    <div class="upload" id="drop" onclick="document.getElementById('fi').click()">
-      <div class="ico">📂</div>
-      <div>클릭하거나 파일을 드래그하세요</div>
-      <div class="hint">MP4 · MOV · AVI · MKV · WebM 지원</div>
-      <div class="fname" id="fname"></div>
-    </div>
-    <input type="file" id="fi" accept="video/*">
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <div>
-        <span class="label">언어</span>
-        <select id="lang">
-          <option value="auto">자동 감지</option>
-          <option value="en">영어</option>
-          <option value="ko">한국어</option>
-          <option value="ja">일본어</option>
-          <option value="zh">중국어</option>
-          <option value="es">스페인어</option>
-          <option value="fr">프랑스어</option>
-          <option value="de">독일어</option>
-        </select>
+  <!-- 업로드 패널 -->
+  <div id="uploadPanel">
+    <div class="card">
+      <span class="label">영상 파일</span>
+      <div class="upload" id="drop" onclick="document.getElementById('fi').click()">
+        <div class="ico">📂</div>
+        <div>클릭하거나 파일을 드래그하세요</div>
+        <div class="hint">MP4 · MOV · AVI · MKV · WebM</div>
+        <div class="fname" id="fname"></div>
       </div>
-      <div>
-        <span class="label">반복 횟수</span>
-        <select id="reps">
+      <input type="file" id="fi" accept="video/*">
+    </div>
+    <div class="card">
+      <span class="label">언어</span>
+      <select id="lang">
+        <option value="auto">자동 감지</option>
+        <option value="en">영어</option>
+        <option value="ko">한국어</option>
+        <option value="ja">일본어</option>
+        <option value="zh">중국어</option>
+        <option value="es">스페인어</option>
+        <option value="fr">프랑스어</option>
+        <option value="de">독일어</option>
+      </select>
+    </div>
+    <button class="btn" id="startBtn" disabled onclick="startExtract()">영상을 먼저 선택해주세요</button>
+  </div>
+
+  <!-- 추출 진행 -->
+  <div id="extractProg" style="display:none">
+    <div class="prog-card">
+      <div class="prog-label">문장 추출 중...</div>
+      <div class="prog-bg"><div class="prog-fill blue" id="extractFill"></div></div>
+      <div class="prog-msg" id="extractMsg"></div>
+    </div>
+  </div>
+
+  <div id="errEl" class="err" style="display:none"></div>
+
+  <!-- 선택 + 결과 패널 -->
+  <div id="selectionPanel" style="display:none">
+    <!-- 비디오 플레이어 -->
+    <div class="video-wrap">
+      <video id="mainVideo" controls preload="metadata"></video>
+    </div>
+
+    <!-- 툴바 -->
+    <div class="sel-bar">
+      <div class="sel-count">
+        <strong id="selNum">0</strong>개 선택
+        <span id="selHint">— 원하는 문장을 선택하고 영상을 만드세요</span>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <span class="label" style="margin:0;white-space:nowrap">반복</span>
+        <select id="reps" style="width:70px">
           <option value="5">5회</option>
           <option value="10" selected>10회</option>
           <option value="15">15회</option>
           <option value="20">20회</option>
         </select>
       </div>
+      <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
+      <button class="btn-reset" onclick="resetSelection()">초기화</button>
     </div>
-  </div>
 
-  <button class="btn" id="startBtn" disabled onclick="start()">영상을 먼저 선택해주세요</button>
-
-  <div class="prog-wrap" id="progWrap">
-    <div class="card">
-      <div class="prog-bg"><div class="prog-fill" id="progFill"></div></div>
-      <div class="prog-msg" id="progMsg">처리 중...</div>
+    <!-- 빌드 진행 -->
+    <div id="buildSection">
+      <div class="prog-card">
+        <div class="build-header">
+          <div class="prog-label" id="buildTitle">영상 생성 중...</div>
+          <a class="dl-btn" id="dlBtn" style="display:none" download="shadowing.mp4">⬇ 다운로드</a>
+        </div>
+        <div class="prog-bg"><div class="prog-fill green" id="buildFill"></div></div>
+        <div class="prog-msg" id="buildMsg"></div>
+      </div>
     </div>
-  </div>
 
-  <div class="err" id="errEl"></div>
-  <a class="dl" id="dlBtn" download="shadowing.mp4">⬇ 쉐도잉 영상 다운로드</a>
+    <!-- 문장 목록 -->
+    <div id="sentenceList"></div>
+  </div>
 </div>
 
 <script>
-let file = null, pollId = null;
+let file = null, jobId = null, buildPollId = null;
+let currentEndTime = null, endCheckId = null, currentPlayBtn = null, currentPlayCard = null;
+let allSentences = [];
 
+/* ── 파일 선택 ── */
 const fi = document.getElementById('fi');
 const drop = document.getElementById('drop');
-const startBtn = document.getElementById('startBtn');
-
 fi.onchange = e => e.target.files[0] && setFile(e.target.files[0]);
-
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && setFile(e.dataTransfer.files[0]); };
@@ -117,55 +182,210 @@ drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTr
 function setFile(f) {
   file = f;
   document.getElementById('fname').textContent = f.name;
-  startBtn.disabled = false;
-  startBtn.textContent = '쉐도잉 영상 생성 시작 →';
+  const btn = document.getElementById('startBtn');
+  btn.disabled = false;
+  btn.textContent = '문장 추출 시작 →';
 }
 
-async function start() {
+/* ── 1단계: 추출 ── */
+async function startExtract() {
   if (!file) return;
-  startBtn.disabled = true;
-  document.getElementById('progWrap').style.display = 'block';
-  document.getElementById('dlBtn').style.display = 'none';
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('extractProg').style.display = 'block';
+  document.getElementById('selectionPanel').style.display = 'none';
   document.getElementById('errEl').style.display = 'none';
-  setProgress(0, '영상 업로드 중...');
+  setExtractProgress(0, '업로드 중...');
 
   const fd = new FormData();
   fd.append('video', file);
   fd.append('language', document.getElementById('lang').value);
 
-  fd.append('repeat_count', document.getElementById('reps').value);
-
   const res = await fetch('/process', { method: 'POST', body: fd });
-  const { job_id } = await res.json();
+  const data = await res.json();
+  jobId = data.job_id;
 
-  clearInterval(pollId);
-  pollId = setInterval(() => poll(job_id), 1800);
+  document.getElementById('mainVideo').src = `/video/${jobId}`;
+
+  const pollId = setInterval(async () => {
+    const s = await fetch(`/status/${jobId}`).then(r => r.json());
+    setExtractProgress(s.progress, s.message);
+
+    if (s.status === 'done') {
+      clearInterval(pollId);
+      document.getElementById('extractProg').style.display = 'none';
+      const sData = await fetch(`/sentences/${jobId}`).then(r => r.json());
+      allSentences = sData.sentences;
+      renderSentences(allSentences);
+      document.getElementById('selectionPanel').style.display = 'block';
+    } else if (s.status === 'error') {
+      clearInterval(pollId);
+      document.getElementById('extractProg').style.display = 'none';
+      showError(s.message);
+      document.getElementById('startBtn').disabled = false;
+      document.getElementById('startBtn').textContent = '다시 시도';
+    }
+  }, 1800);
 }
 
-async function poll(jid) {
-  const d = await fetch(`/status/${jid}`).then(r => r.json());
-  setProgress(d.progress, d.message);
-
-  if (d.status === 'done') {
-    clearInterval(pollId);
-    const dl = document.getElementById('dlBtn');
-    dl.href = `/download/${jid}`;
-    dl.style.display = 'block';
-    startBtn.disabled = false;
-    startBtn.textContent = '다시 생성하기';
-  } else if (d.status === 'error') {
-    clearInterval(pollId);
-    const e = document.getElementById('errEl');
-    e.textContent = '오류: ' + d.message;
-    e.style.display = 'block';
-    startBtn.disabled = false;
-    startBtn.textContent = '다시 시도';
-  }
+function setExtractProgress(p, msg) {
+  document.getElementById('extractFill').style.width = p + '%';
+  document.getElementById('extractMsg').textContent = msg;
 }
 
-function setProgress(p, msg) {
-  document.getElementById('progFill').style.width = p + '%';
-  document.getElementById('progMsg').textContent = msg;
+/* ── 문장 렌더링 ── */
+function fmt(sec) {
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function renderSentences(sentences) {
+  const list = document.getElementById('sentenceList');
+  list.innerHTML = '';
+  sentences.forEach((s, i) => {
+    const phrasalHtml = s.phrasal_verbs && s.phrasal_verbs.length
+      ? `<div class="phrasal-wrap">${s.phrasal_verbs.map(pv =>
+          `<div class="phrasal-tag"><strong>📌 ${pv.verb}</strong>${pv.meaning}</div>`
+        ).join('')}</div>`
+      : '';
+
+    const card = document.createElement('div');
+    card.className = 'sentence-card';
+    card.id = `card-${i}`;
+    card.onclick = (e) => {
+      if (e.target.classList.contains('play-btn')) return;
+      toggleCheck(i);
+    };
+    card.innerHTML = `
+      <div class="s-top">
+        <input type="checkbox" class="s-check" id="chk-${i}" onclick="e => e.stopPropagation()" onchange="toggleCheck(${i})">
+        <span class="s-num">${i + 1}</span>
+        <div class="s-body">
+          <div class="s-text">${s.text}</div>
+          <div class="s-meta">
+            <span class="s-time">${fmt(s.start)} – ${fmt(s.end)} · ${(s.end - s.start).toFixed(1)}초</span>
+            <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i}, ${s.start}, ${s.end})">▶ 미리듣기</button>
+          </div>
+          ${s.reason ? `<div class="s-reason">${s.reason}</div>` : ''}
+          ${phrasalHtml}
+        </div>
+      </div>`;
+    list.appendChild(card);
+  });
+  updateSelCount();
+}
+
+function toggleCheck(i) {
+  const chk = document.getElementById(`chk-${i}`);
+  const card = document.getElementById(`card-${i}`);
+  chk.checked = !chk.checked;
+  card.classList.toggle('checked', chk.checked);
+  updateSelCount();
+}
+
+function updateSelCount() {
+  const checked = document.querySelectorAll('.s-check:checked');
+  const n = checked.length;
+  document.getElementById('selNum').textContent = n;
+  document.getElementById('makeBtn').disabled = n === 0;
+  document.getElementById('selHint').textContent =
+    n === 0 ? '— 원하는 문장을 선택하고 영상을 만드세요'
+    : n === 1 ? '— 문장을 더 선택하거나 바로 만들 수 있어요'
+    : `— 선택 완료 시 영상 만들기를 눌러주세요`;
+}
+
+/* ── 미리듣기 ── */
+const video = document.getElementById('mainVideo');
+
+function playSegment(idx, start, end) {
+  if (endCheckId) clearInterval(endCheckId);
+  if (currentPlayBtn) currentPlayBtn.classList.remove('playing');
+  if (currentPlayCard) currentPlayCard.classList.remove('playing');
+
+  const btn = document.getElementById(`pbtn-${idx}`);
+  const card = document.getElementById(`card-${idx}`);
+  btn.classList.add('playing');
+  card.classList.add('playing');
+  currentPlayBtn = btn;
+  currentPlayCard = card;
+  currentEndTime = end;
+
+  video.currentTime = start;
+  video.play();
+
+  endCheckId = setInterval(() => {
+    if (video.currentTime >= currentEndTime) {
+      video.pause();
+      clearInterval(endCheckId);
+      btn.classList.remove('playing');
+      if (currentPlayCard) currentPlayCard.classList.remove('playing');
+    }
+  }, 50);
+}
+
+/* ── 2단계: 영상 만들기 ── */
+async function startBuild() {
+  const indices = [...document.querySelectorAll('.s-check:checked')]
+    .map(el => parseInt(el.id.replace('chk-', '')));
+
+  const buildSec = document.getElementById('buildSection');
+  buildSec.style.display = 'block';
+  document.getElementById('dlBtn').style.display = 'none';
+  document.getElementById('buildTitle').textContent = `${indices.length}개 문장으로 영상 생성 중...`;
+  document.getElementById('makeBtn').disabled = true;
+  setBuildProgress(0, '시작 중...');
+
+  const res = await fetch('/build', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      job_id: jobId,
+      sentence_indices: indices,
+      repeat_count: parseInt(document.getElementById('reps').value),
+    }),
+  });
+  const { build_id } = await res.json();
+
+  if (buildPollId) clearInterval(buildPollId);
+  buildPollId = setInterval(async () => {
+    const d = await fetch(`/build-status/${build_id}`).then(r => r.json());
+    setBuildProgress(d.progress, d.message);
+
+    if (d.status === 'done') {
+      clearInterval(buildPollId);
+      document.getElementById('buildTitle').textContent = '영상 완성!';
+      const dlBtn = document.getElementById('dlBtn');
+      dlBtn.href = `/download/${build_id}`;
+      dlBtn.style.display = 'inline-block';
+      document.getElementById('makeBtn').disabled = false;
+    } else if (d.status === 'error') {
+      clearInterval(buildPollId);
+      document.getElementById('buildTitle').textContent = '오류 발생';
+      document.getElementById('buildMsg').textContent = d.message;
+      document.getElementById('makeBtn').disabled = false;
+    }
+  }, 1800);
+}
+
+function setBuildProgress(p, msg) {
+  document.getElementById('buildFill').style.width = p + '%';
+  document.getElementById('buildMsg').textContent = msg;
+}
+
+/* ── 초기화 ── */
+function resetSelection() {
+  document.querySelectorAll('.s-check').forEach(el => el.checked = false);
+  document.querySelectorAll('.sentence-card').forEach(el => {
+    el.classList.remove('checked', 'playing');
+  });
+  document.getElementById('buildSection').style.display = 'none';
+  if (buildPollId) clearInterval(buildPollId);
+  updateSelCount();
+}
+
+function showError(msg) {
+  const el = document.getElementById('errEl');
+  el.textContent = '오류: ' + msg;
+  el.style.display = 'block';
 }
 </script>
 </body>
