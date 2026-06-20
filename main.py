@@ -1,4 +1,6 @@
+import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 from threading import Thread
 
@@ -15,11 +17,31 @@ app = FastAPI()
 
 UPLOAD_DIR = Path("uploads")
 OUTPUT_DIR = Path("outputs")
+JOBS_DIR = Path("jobs")
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+JOBS_DIR.mkdir(exist_ok=True)
 
 jobs: dict[str, dict] = {}    # 추출 작업
 builds: dict[str, dict] = {}  # 영상 생성 작업
+
+
+def _save_job(job_id: str):
+    """추출 완료된 작업을 jobs/{job_id}.json으로 저장해 서버 재시작/새로고침 후에도 불러올 수 있게 한다."""
+    (JOBS_DIR / f"{job_id}.json").write_text(
+        json.dumps(jobs[job_id], ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def _load_jobs_from_disk():
+    for f in JOBS_DIR.glob("*.json"):
+        try:
+            jobs[f.stem] = json.loads(f.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+
+
+_load_jobs_from_disk()
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -45,6 +67,8 @@ async def process(
         "message": "대기 중...",
         "input_path": str(input_path),
         "sentences": None,
+        "original_filename": video.filename or "video.mp4",
+        "created_at": datetime.now().isoformat(timespec="seconds"),
     }
 
     def run():
@@ -59,6 +83,7 @@ async def process(
                 "message": f"{len(sentences)}개 문장 추출 완료",
                 "sentences": sentences,
             })
+            _save_job(job_id)
         except Exception as e:
             jobs[job_id].update({"status": "error", "progress": 0, "message": str(e)})
 
@@ -86,6 +111,22 @@ async def get_sentences(job_id: str):
     return {"sentences": jobs[job_id].get("sentences") or []}
 
 
+@app.get("/history")
+async def history():
+    items = [
+        {
+            "job_id": jid,
+            "filename": j.get("original_filename", ""),
+            "created_at": j.get("created_at", ""),
+            "sentence_count": len(j.get("sentences") or []),
+        }
+        for jid, j in jobs.items()
+        if j.get("status") == "done"
+    ]
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return {"jobs": items}
+
+
 @app.get("/video/{job_id}")
 async def get_video(job_id: str):
     if job_id not in jobs:
@@ -102,6 +143,7 @@ class BuildRequest(BaseModel):
     job_id: str
     sentence_indices: list[int]
     phrasal_indices: list[int] = []
+    time_overrides: dict[int, dict[str, float]] = {}
     repeat_count: int = 10
 
 
@@ -118,6 +160,10 @@ async def build(req: BuildRequest):
             continue
         sent = dict(sentences_all[i])
         sent["show_phrasal"] = i in phrasal_set
+        override = req.time_overrides.get(i)
+        if override:
+            sent["start"] = override.get("start", sent["start"])
+            sent["end"] = override.get("end", sent["end"])
         selected.append(sent)
     if not selected:
         raise HTTPException(400, "선택된 문장이 없습니다")

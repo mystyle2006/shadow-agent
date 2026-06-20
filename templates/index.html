@@ -31,6 +31,12 @@ select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;bord
 .format-step{font-size:.76rem;color:#666;display:flex;gap:.5rem}
 .format-step .fs-badge{background:#1a2e1a;color:#4ade80;border-radius:4px;padding:.1rem .4rem;font-size:.7rem;white-space:nowrap;flex-shrink:0}
 
+/* 히스토리 */
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem .8rem;margin-top:.5rem;background:#101010;border:1px solid #232323;border-radius:8px;cursor:pointer;transition:border-color .15s,background .15s}
+.history-item:hover{border-color:#3b82f6;background:#0d1a2e}
+.hi-name{font-size:.85rem;color:#e0e0e0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hi-meta{font-size:.74rem;color:#666;white-space:nowrap;flex-shrink:0}
+
 /* 진행 */
 .prog-card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.1rem 1.25rem;margin-bottom:.875rem}
 .prog-bg{background:#1a1a1a;border-radius:999px;height:5px;overflow:hidden;margin:.5rem 0 .4rem}
@@ -51,6 +57,7 @@ select{width:100%;background:#0d0d0d;border:1px solid #252525;color:#e0e0e0;bord
 .btn-make:disabled{background:#1a1a1a;color:#444;cursor:not-allowed}
 .btn-reset{padding:.55rem 1rem;background:transparent;color:#666;border:1px solid #2a2a2a;border-radius:7px;font-size:.85rem;cursor:pointer;transition:all .2s;white-space:nowrap}
 .btn-reset:hover{color:#aaa;border-color:#444}
+.btn-reset.active{background:#0d1a2e;color:#3b82f6;border-color:#3b82f6}
 
 /* 비디오 */
 .video-wrap{background:#000;border-radius:12px;overflow:hidden;margin-bottom:1rem;border:1px solid #222}
@@ -70,9 +77,16 @@ video{width:100%;display:block;max-height:340px}
 .s-meaning{font-size:.83rem;color:#7dd3fc;margin-bottom:.4rem;line-height:1.45}
 .sentence-card.checked .s-meaning{color:#93c5fd}
 .s-meta{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
-.s-time{font-size:.73rem;color:#555;font-family:monospace}
 .play-btn{padding:.25rem .65rem;background:#1e1e2e;color:#a855f7;border:1px solid #3b2a5a;border-radius:5px;font-size:.76rem;cursor:pointer;transition:background .15s}
 .play-btn:hover,.play-btn.playing{background:#3b2a5a;color:#d8b4fe}
+.time-adjust{display:flex;align-items:center;gap:.3rem;font-size:.73rem;color:#555;font-family:monospace}
+.ta-label{color:#555}
+.ta-btn{width:20px;height:20px;line-height:1;background:#1a1a1a;color:#999;border:1px solid #2a2a2a;border-radius:4px;cursor:pointer;font-size:.8rem}
+.ta-btn:hover{background:#2a2a2a;color:#fff;border-color:#3b82f6}
+.ta-val{color:#ccc;min-width:2.2em;display:inline-block;text-align:right}
+.ta-dur{color:#555}
+.ta-reset{background:none;border:none;color:#555;cursor:pointer;font-size:.85rem;padding:0 .15rem}
+.ta-reset:hover{color:#3b82f6}
 .s-reason{margin-top:.6rem;padding:.5rem .75rem;background:#111;border-left:2px solid #2a2a2a;border-radius:0 5px 5px 0;font-size:.78rem;color:#777;line-height:1.55}
 .sentence-card.checked .s-reason{border-left-color:#1d4ed8}
 .phrasal-wrap{margin-top:.5rem;display:flex;flex-direction:column;gap:.3rem}
@@ -96,6 +110,11 @@ video{width:100%;display:block;max-height:340px}
 
   <!-- 업로드 패널 -->
   <div id="uploadPanel">
+    <div class="card" id="historyCard" style="display:none">
+      <span class="label">📜 최근 추출 기록 (다시 추출하지 않고 바로 불러오기)</span>
+      <div id="historyList"></div>
+    </div>
+
     <div class="card">
       <span class="label">영상 파일</span>
       <div class="upload" id="drop" onclick="document.getElementById('fi').click()">
@@ -173,6 +192,8 @@ video{width:100%;display:block;max-height:340px}
       </div>
       <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
       <button class="btn-reset" onclick="resetSelection()">초기화</button>
+      <button class="btn-reset" onclick="goToUpload()">🏠 처음으로</button>
+      <button class="btn-reset" id="filterBtn" onclick="toggleFilter()">🔍 선택한 문장만</button>
     </div>
 
     <!-- 빌드 진행 -->
@@ -195,6 +216,8 @@ video{width:100%;display:block;max-height:340px}
 <script>
 let file = null, jobId = null, buildPollId = null;
 let endCheckId = null, currentPlayBtn = null, currentPlayCard = null;
+let adjustedTimes = [], origTimes = [];
+let filterActive = false;
 
 const fi = document.getElementById('fi');
 const drop = document.getElementById('drop');
@@ -210,6 +233,45 @@ function setFile(f) {
   btn.disabled = false;
   btn.textContent = '문장 추출 시작 →';
 }
+
+/* ── 히스토리: 이전에 추출한 결과 다시 추출 없이 불러오기 ── */
+async function loadHistory() {
+  const { jobs: list } = await fetch('/history').then(r => r.json());
+  const card = document.getElementById('historyCard');
+  const el = document.getElementById('historyList');
+  if (!list.length) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  el.innerHTML = list.map(j => `
+    <div class="history-item" onclick="loadFromHistory('${j.job_id}')">
+      <span class="hi-name">${j.filename}</span>
+      <span class="hi-meta">${fmtDate(j.created_at)} · 문장 ${j.sentence_count}개</span>
+    </div>
+  `).join('');
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+async function loadFromHistory(jid) {
+  jobId = jid;
+  document.getElementById('mainVideo').src = `/video/${jobId}`;
+  const { sentences } = await fetch(`/sentences/${jobId}`).then(r => r.json());
+  renderSentences(sentences);
+  document.getElementById('uploadPanel').style.display = 'none';
+  document.getElementById('selectionPanel').style.display = 'block';
+}
+
+function goToUpload() {
+  document.getElementById('selectionPanel').style.display = 'none';
+  document.getElementById('uploadPanel').style.display = 'block';
+  document.getElementById('errEl').style.display = 'none';
+  loadHistory();
+}
+
+loadHistory();
 
 /* ── 1단계: 추출 ── */
 async function startExtract() {
@@ -261,6 +323,12 @@ function fmt(s) {
 function renderSentences(list) {
   const el = document.getElementById('sentenceList');
   el.innerHTML = '';
+  origTimes = list.map(s => ({ start: s.start, end: s.end }));
+  adjustedTimes = list.map(s => ({ start: s.start, end: s.end }));
+  filterActive = false;
+  document.getElementById('filterBtn').classList.remove('active');
+  document.getElementById('filterBtn').textContent = '🔍 선택한 문장만';
+
   list.forEach((s, i) => {
     const pv = (s.phrasal_verbs || []).map(p =>
       `<div class="phrasal-tag"><strong>📌 ${p.verb}</strong>${p.meaning}</div>`
@@ -269,7 +337,7 @@ function renderSentences(list) {
     const card = document.createElement('div');
     card.className = 'sentence-card';
     card.id = `card-${i}`;
-    card.onclick = e => { if (!e.target.classList.contains('play-btn')) toggleCheck(i); };
+    card.onclick = e => { if (!e.target.closest('.play-btn,.time-adjust')) toggleCheck(i); };
     card.innerHTML = `
       <div class="s-top">
         <input type="checkbox" class="s-check" id="chk-${i}" onchange="toggleCheck(${i})">
@@ -278,8 +346,19 @@ function renderSentences(list) {
           <div class="s-text">${s.text}</div>
           ${s.meaning ? `<div class="s-meaning">🇰🇷 ${s.meaning}</div>` : ''}
           <div class="s-meta">
-            <span class="s-time">${fmt(s.start)} – ${fmt(s.end)} · ${(s.end-s.start).toFixed(1)}초</span>
-            <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i},${s.start},${s.end})">▶ 미리듣기</button>
+            <div class="time-adjust">
+              <span class="ta-label">시작</span>
+              <button class="ta-btn" onclick="nudgeTime(${i},'start',-0.3)">−</button>
+              <span class="ta-val" id="t-start-${i}">${s.start.toFixed(1)}</span>
+              <button class="ta-btn" onclick="nudgeTime(${i},'start',0.3)">+</button>
+              <span class="ta-label">끝</span>
+              <button class="ta-btn" onclick="nudgeTime(${i},'end',-0.3)">−</button>
+              <span class="ta-val" id="t-end-${i}">${s.end.toFixed(1)}</span>
+              <button class="ta-btn" onclick="nudgeTime(${i},'end',0.3)">+</button>
+              <span class="ta-dur" id="t-dur-${i}">(${(s.end-s.start).toFixed(1)}초)</span>
+              <button class="ta-reset" onclick="resetTime(${i})" title="원래 시간으로">↺</button>
+            </div>
+            <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i})">▶ 미리듣기</button>
           </div>
           ${s.reason ? `<div class="s-reason">${s.reason}</div>` : ''}
           ${pv ? `<div class="phrasal-wrap">
@@ -301,6 +380,24 @@ function toggleCheck(i) {
   chk.checked = !chk.checked;
   card.classList.toggle('checked', chk.checked);
   updateCount();
+  applyFilter();
+}
+
+/* ── 선택한 문장만 보기 필터 ── */
+function toggleFilter() {
+  filterActive = !filterActive;
+  const btn = document.getElementById('filterBtn');
+  btn.classList.toggle('active', filterActive);
+  btn.textContent = filterActive ? '🔍 전체 보기' : '🔍 선택한 문장만';
+  applyFilter();
+}
+
+function applyFilter() {
+  document.querySelectorAll('.sentence-card').forEach(card => {
+    const i = card.id.replace('card-', '');
+    const checked = document.getElementById(`chk-${i}`).checked;
+    card.style.display = (filterActive && !checked) ? 'none' : '';
+  });
 }
 
 function updateCount() {
@@ -312,10 +409,29 @@ function updateCount() {
     : `${n}개 선택 — 영상 만들기를 눌러주세요`;
 }
 
+/* ── 시작/끝 시각 보정 ── */
+function nudgeTime(i, field, delta) {
+  const t = adjustedTimes[i];
+  let v = Math.round((t[field] + delta) * 10) / 10;
+  if (field === 'start' && (v < 0 || v >= t.end - 0.2)) return;
+  if (field === 'end' && v <= t.start + 0.2) return;
+  t[field] = v;
+  document.getElementById(`t-${field}-${i}`).textContent = v.toFixed(1);
+  document.getElementById(`t-dur-${i}`).textContent = `(${(t.end - t.start).toFixed(1)}초)`;
+}
+
+function resetTime(i) {
+  adjustedTimes[i] = { ...origTimes[i] };
+  document.getElementById(`t-start-${i}`).textContent = adjustedTimes[i].start.toFixed(1);
+  document.getElementById(`t-end-${i}`).textContent = adjustedTimes[i].end.toFixed(1);
+  document.getElementById(`t-dur-${i}`).textContent = `(${(adjustedTimes[i].end - adjustedTimes[i].start).toFixed(1)}초)`;
+}
+
 /* ── 미리듣기 ── */
 const video = document.getElementById('mainVideo');
 
-function playSegment(i, start, end) {
+function playSegment(i) {
+  const { start, end } = adjustedTimes[i];
   if (endCheckId) clearInterval(endCheckId);
   if (currentPlayBtn) currentPlayBtn.classList.remove('playing');
   if (currentPlayCard) currentPlayCard.classList.remove('playing');
@@ -346,6 +462,8 @@ async function startBuild() {
     .map(el => parseInt(el.id.replace('chk-', '')));
   const phrasalIndices = [...document.querySelectorAll('.pv-check:checked')]
     .map(el => parseInt(el.id.replace('pvchk-', '')));
+  const timeOverrides = {};
+  indices.forEach(i => { timeOverrides[i] = adjustedTimes[i]; });
 
   const n = parseInt(document.getElementById('reps').value);
   document.getElementById('buildSection').style.display = 'block';
@@ -358,7 +476,7 @@ async function startBuild() {
   const res = await fetch('/build', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job_id: jobId, sentence_indices: indices, phrasal_indices: phrasalIndices, repeat_count: n }),
+    body: JSON.stringify({ job_id: jobId, sentence_indices: indices, phrasal_indices: phrasalIndices, time_overrides: timeOverrides, repeat_count: n }),
   });
   const { build_id } = await res.json();
 
@@ -395,7 +513,11 @@ function resetSelection() {
     el.classList.remove('checked', 'playing'));
   document.getElementById('buildSection').style.display = 'none';
   if (buildPollId) clearInterval(buildPollId);
+  filterActive = false;
+  document.getElementById('filterBtn').classList.remove('active');
+  document.getElementById('filterBtn').textContent = '🔍 선택한 문장만';
   updateCount();
+  applyFilter();
 }
 
 function showErr(msg) {

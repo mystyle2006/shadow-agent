@@ -2,6 +2,7 @@
 .venv/
 uploads/
 outputs/
+jobs/
 __pycache__/
 *.pyc
 *.mp4
