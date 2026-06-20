@@ -11,6 +11,8 @@ FFMPEG = "/usr/local/opt/ffmpeg-full/bin/ffmpeg"
 FFPROBE = "/usr/local/opt/ffmpeg-full/bin/ffprobe"
 FONT   = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
 
+TARGET_W, TARGET_H = 1920, 1080  # 모든 출력 영상을 이 해상도로 통일 (입력은 항상 16:9 가정)
+
 
 # ── 공통 유틸 ──────────────────────────────────────────────────────────
 
@@ -246,14 +248,16 @@ def _encode(args: list):
 
 
 def _cut(video_path: str, start: float, end: float, vf: str | None, output_path: str):
-    """원본에서 구간 잘라내기 (vf 있으면 오버레이 포함)"""
+    """원본에서 구간 잘라내기. 항상 TARGET_W x TARGET_H로 스케일링해서
+    입력 영상 해상도와 무관하게 출력 캔버스를 통일한다 (vf는 그 위에 오버레이)."""
+    scale = f"scale={TARGET_W}:{TARGET_H}:force_original_aspect_ratio=decrease,pad={TARGET_W}:{TARGET_H}:(ow-iw)/2:(oh-ih)/2"
+    full_vf = f"{scale},{vf}" if vf else scale
     cmd = [
         FFMPEG, "-y",
         "-ss", str(start), "-i", video_path,
         "-t", str(end - start),
+        "-vf", full_vf,
     ]
-    if vf:
-        cmd += ["-vf", vf]
     cmd += [
         "-c:v", "libx264", "-preset", "fast", "-crf", "18",
         "-c:a", "aac", "-ar", "44100", "-ac", "2",
@@ -280,21 +284,29 @@ def _loop(base: str, clip_dur: float, n: int, vf: str | None, output_path: str):
     _encode(cmd)
 
 
-def _intro_card(w: int, h: int, fps: str, duration: float, lines: list[str], output_path: str):
-    """검은 배경 + 여러 줄 텍스트로 된 인트로 카드 클립 생성 (무음 오디오 포함)"""
+def _intro_card(w: int, h: int, fps: str, duration: float,
+                 lines: list[tuple[str, str]], output_path: str):
+    """검은 배경 + 여러 줄 텍스트로 된 인트로 카드 클립 생성 (무음 오디오 포함).
+    lines: (텍스트, 종류) 튜플 목록. 종류는 "title"(단계 제목) / "desc"(설명) / "tip"(마무리 멘트)."""
     # 한글(전각)=1.0, 영문/숫자/기호(반각)=0.55 가중치로 가장 긴 줄의 폭을 추정해
-    # 화면 밖으로 잘리지 않는 한도 내에서 최대한 크게 키운다.
-    weighted_lens = [sum(1.0 if ord(c) >= 0x1100 else 0.55 for c in line) for line in lines]
+    # 화면 밖으로 잘리지 않는 한도 내에서 최대한 크게 키운다. 줄 수가 많아지면
+    # 세로로도 다 들어가야 하므로 줄 수 기준 한도(fs_by_count)도 함께 둔다.
+    weighted_lens = [sum(1.0 if ord(c) >= 0x1100 else 0.55 for c in text) for text, _ in lines]
     fs_by_width = int(w * 0.92 / max(weighted_lens))
-    fs = max(36, min(64, h // 12, fs_by_width))
+    fs_by_count = int(h * 0.92 / len(lines)) - 22
+    fs = max(26, min(60, h // 13, fs_by_width, fs_by_count))
     line_h = fs + 22
     total_h = line_h * len(lines)
     parts = []
-    for i, line in enumerate(lines):
-        size = fs + 6 if i == 0 else fs
-        color = "white" if i == 0 else "#d0d0d0"
+    for i, (text, kind) in enumerate(lines):
+        if kind == "title":
+            size, color = fs + 6, "white"
+        elif kind == "tip":
+            size, color = fs + 2, "#ffd43a"
+        else:
+            size, color = fs - 4, "#9a9a9a"
         y = f"(h-{total_h})/2+{i * line_h}"
-        parts.append(_dt(line, size, color, "(w-text_w)/2", y, box_color="black@0"))
+        parts.append(_dt(text, size, color, "(w-text_w)/2", y, box_color="black@0"))
     cmd = [
         FFMPEG, "-y",
         "-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r={fps}:d={duration}",
@@ -337,16 +349,20 @@ def build_video(
         n = len(sentences)
 
         info = get_video_info(input_path)
-        w, h = info["width"], info["height"]
+        w, h = TARGET_W, TARGET_H
 
         prog(0, "인트로 카드 생성 중...")
         intro = os.path.join(tmp, "intro.mp4")
-        _intro_card(w, h, info["fps_exact"], 3.0, [
-            "쉐도잉 방법",
-            "1. 해석,영자막 없이 3회 듣기",
-            "2. 해석 보면서 3회 듣기",
-            f"3. 해석,영자막 보면서 {repeat_count}회 반복",
-            f"4. 해석, 영자막 없이 {repeat_count}회 반복 쉐도잉 연습",
+        _intro_card(w, h, info["fps_exact"], 6.0, [
+            ("① 먼저 자막 없이 3번 들어보세요.", "title"),
+            ("전체적인 내용과 분위기를 파악하는 데 집중합니다.", "desc"),
+            ("② 해석을 보면서 다시 들어보세요.", "title"),
+            ("들리지 않았던 표현과 의미를 확인합니다.", "desc"),
+            (f"③ 영어 자막과 함께 {repeat_count}번 반복하세요.", "title"),
+            ("문장의 구조와 발음을 익히며 따라 읽어봅니다.", "desc"),
+            (f"④ 마지막으로 자막 없이 {repeat_count}번 쉐도잉하세요.", "title"),
+            ("원어민의 발음, 리듬, 억양을 최대한 그대로 따라 해봅니다.", "desc"),
+            ("★ 중요한 건 완벽하게 따라 하는 것이 아니라, 꾸준히 소리 내어 말하는 것입니다.", "tip"),
         ], intro)
         all_clips.append(intro)
 
