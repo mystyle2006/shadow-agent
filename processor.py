@@ -31,6 +31,14 @@ def get_video_info(video_path: str) -> dict:
     }
 
 
+def get_duration(path: str) -> float:
+    result = subprocess.run(
+        [FFPROBE, "-v", "quiet", "-print_format", "json", "-show_format", path],
+        capture_output=True, text=True, check=True,
+    )
+    return float(json.loads(result.stdout)["format"]["duration"])
+
+
 def extract_audio(video_path: str, output_path: str):
     subprocess.run(
         [FFMPEG, "-y", "-i", video_path,
@@ -285,7 +293,6 @@ def build_video(
             prog(int(88 * idx / n), f"문장 {idx + 1}/{n} 처리 중...")
 
             start, end      = s["start"], s["end"]
-            dur             = end - start
             text_en         = s["text"]
             text_ko         = s.get("meaning", "")
 
@@ -299,6 +306,11 @@ def build_video(
             p1 = os.path.join(tmp, f"s{idx}_p1.mp4")
             _cut(input_path, start, end, None, p1)
             all_clips += [p1] * 3
+
+            # 재인코딩 시 프레임/오디오 프레임 단위로 길이가 미세하게 달라질 수 있어
+            # 루프 길이 계산은 요청한 길이 대신 실제 인코딩된 길이를 기준으로 한다.
+            # (그렇지 않으면 누적 오차로 마지막 반복 구간 끝부분이 잘림)
+            loop_dur = get_duration(p1)
 
             # ── Phase 2: 한국어 뜻만 × 3 ────────────────────────────
             p2 = os.path.join(tmp, f"s{idx}_p2.mp4")
@@ -315,13 +327,13 @@ def build_video(
             parts3 += _dt_lines(text_en, fs_en, "#d0d0d0", "h*0.76", w)
             if text_ko:
                 parts3 += _dt_lines(text_ko, fs_ko, "white", "h*0.88", w)
-            parts3.append(_counter_dt(dur, repeat_count, fs_ct))
-            _loop(p1, dur, repeat_count, ",".join(parts3), p3)
+            parts3.append(_counter_dt(loop_dur, repeat_count, fs_ct))
+            _loop(p1, loop_dur, repeat_count, ",".join(parts3), p3)
             all_clips.append(p3)
 
             # ── Phase 4: 카운터만 × N ────────────────────────────────
             p4 = os.path.join(tmp, f"s{idx}_p4.mp4")
-            _loop(p1, dur, repeat_count, _counter_dt(dur, repeat_count, max(22, min(28, h // 26))), p4)
+            _loop(p1, loop_dur, repeat_count, _counter_dt(loop_dur, repeat_count, max(22, min(28, h // 26))), p4)
             all_clips.append(p4)
 
         prog(92, "영상 합치는 중...")
