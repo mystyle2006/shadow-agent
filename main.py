@@ -101,6 +101,7 @@ async def get_video(job_id: str):
 class BuildRequest(BaseModel):
     job_id: str
     sentence_indices: list[int]
+    phrasal_indices: list[int] = []
     repeat_count: int = 10
 
 
@@ -110,7 +111,14 @@ async def build(req: BuildRequest):
         raise HTTPException(404, "job not found")
 
     sentences_all = jobs[req.job_id].get("sentences") or []
-    selected = [sentences_all[i] for i in req.sentence_indices if i < len(sentences_all)]
+    phrasal_set = set(req.phrasal_indices)
+    selected = []
+    for i in req.sentence_indices:
+        if i >= len(sentences_all):
+            continue
+        sent = dict(sentences_all[i])
+        sent["show_phrasal"] = i in phrasal_set
+        selected.append(sent)
     if not selected:
         raise HTTPException(400, "선택된 문장이 없습니다")
 

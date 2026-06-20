@@ -199,28 +199,34 @@ def _wrap(text: str, max_chars: int) -> list[str]:
     return lines[:3]  # 최대 3줄
 
 
-def _dt_subtitle_block(text_en: str, text_ko: str, fs_en: int, fs_ko: int,
-                        video_width: int, video_height: int) -> list[str]:
-    """영어 자막(위) + 한글 자막(아래)을 화면 하단에 공백 없이 붙여서 표시.
-    영어는 흰색, 한글은 노란색 박스로 구분한다. 텍스트가 없는 쪽은 생략된다."""
-    max_chars_en = max(10, int(video_width * 0.88 / (fs_en * 0.56)))
-    max_chars_ko = max(10, int(video_width * 0.88 / (fs_ko * 0.95)))
-    lines_en = _wrap(text_en, max_chars_en) if text_en else []
-    lines_ko = _wrap(text_ko, max_chars_ko) if text_ko else []
+def _has_hangul(text: str) -> bool:
+    return any(0x1100 <= ord(c) <= 0x11FF or 0xAC00 <= ord(c) <= 0xD7A3 for c in text)
 
-    line_h_en = fs_en + 16
-    line_h_ko = fs_ko + 16
-    total_h = line_h_en * len(lines_en) + line_h_ko * len(lines_ko)
+
+def _dt_stack(blocks: list[tuple[str, int, str, str]],
+              video_width: int, video_height: int) -> list[str]:
+    """(텍스트, 폰트크기, 글자색, 박스색) 블록들을 화면 하단에 공백 없이 위→아래로 쌓아서 표시.
+    빈 텍스트 블록은 생략된다."""
+    items = []
+    for text, fs, color, box_color in blocks:
+        if not text:
+            continue
+        ratio = 0.95 if _has_hangul(text) else 0.56
+        max_chars = max(10, int(video_width * 0.88 / (fs * ratio)))
+        lines = _wrap(text, max_chars)
+        if lines:
+            items.append((lines, fs, color, box_color, fs + 16))
+
+    total_h = sum(line_h * len(lines) for lines, _, _, _, line_h in items)
     y_top = f"h*0.94-{total_h}"
 
     result = []
-    for i, line in enumerate(lines_en):
-        y = f"({y_top})+{i * line_h_en}"
-        result.append(_dt(line, fs_en, "white", "(w-text_w)/2", y, box_color="black@0.75", border=14))
-    offset = len(lines_en) * line_h_en
-    for i, line in enumerate(lines_ko):
-        y = f"({y_top})+{offset + i * line_h_ko}"
-        result.append(_dt(line, fs_ko, "#ffd43a", "(w-text_w)/2", y, box_color="black@0.85", border=14))
+    offset = 0
+    for lines, fs, color, box_color, line_h in items:
+        for i, line in enumerate(lines):
+            y = f"({y_top})+{offset + i * line_h}"
+            result.append(_dt(line, fs, color, "(w-text_w)/2", y, box_color=box_color, border=14))
+        offset += line_h * len(lines)
     return result
 
 
@@ -367,16 +373,22 @@ def build_video(
 
             # ── Phase 2: 한국어 뜻만 × 3 ────────────────────────────
             p2 = os.path.join(tmp, f"s{idx}_p2.mp4")
-            if text_ko:
-                vf2 = ",".join(_dt_subtitle_block("", text_ko, fs_en, fs_ko, w, h))
-            else:
-                vf2 = None
+            vf2 = ",".join(_dt_stack([(text_ko, fs_ko, "#ffd43a", "black@0.85")], w, h)) if text_ko else None
             _cut(input_path, start, end, vf2, p2)
             all_clips += [p2] * 3
 
-            # ── Phase 3: 뜻 + 영어 자막 + 카운터 × N ────────────────
+            # ── Phase 3: 뜻 + 영어 자막(+ 선택 시 구동사) + 카운터 × N ──
             p3 = os.path.join(tmp, f"s{idx}_p3.mp4")
-            parts3: list[str] = _dt_subtitle_block(text_en, text_ko, fs_en, fs_ko, w, h)
+            phrasal_text = ""
+            if s.get("show_phrasal") and s.get("phrasal_verbs"):
+                phrasal_text = " · ".join(
+                    f"{pv['verb']} – {pv['meaning']}" for pv in s["phrasal_verbs"]
+                )
+            blocks3 = [(text_en, fs_en, "white", "black@0.75"),
+                       (text_ko, fs_ko, "#ffd43a", "black@0.85")]
+            if phrasal_text:
+                blocks3.append((phrasal_text, fs_ko, "#ff8a3d", "black@0.85"))
+            parts3: list[str] = _dt_stack(blocks3, w, h)
             parts3.append(_counter_dt(loop_dur, repeat_count, fs_ct))
             _loop(p1, loop_dur, repeat_count, ",".join(parts3), p3)
             all_clips.append(p3)

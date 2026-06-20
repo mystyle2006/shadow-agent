@@ -78,6 +78,8 @@ video{width:100%;display:block;max-height:340px}
 .phrasal-wrap{margin-top:.5rem;display:flex;flex-direction:column;gap:.3rem}
 .phrasal-tag{font-size:.76rem;background:#1a1207;border:1px solid #3d2e0a;border-radius:5px;padding:.3rem .65rem;color:#d4a24c;line-height:1.45}
 .phrasal-tag strong{color:#f0c060;margin-right:.35rem}
+.pv-toggle{display:flex;align-items:center;gap:.4rem;margin-top:.2rem;font-size:.76rem;color:#d4a24c;cursor:pointer;user-select:none}
+.pv-toggle input{accent-color:#f0c060;cursor:pointer;width:15px;height:15px}
 
 /* 빌드 결과 */
 #buildSection{display:none}
@@ -280,7 +282,12 @@ function renderSentences(list) {
             <button class="play-btn" id="pbtn-${i}" onclick="playSegment(${i},${s.start},${s.end})">▶ 미리듣기</button>
           </div>
           ${s.reason ? `<div class="s-reason">${s.reason}</div>` : ''}
-          ${pv ? `<div class="phrasal-wrap">${pv}</div>` : ''}
+          ${pv ? `<div class="phrasal-wrap">
+            ${pv}
+            <label class="pv-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" class="pv-check" id="pvchk-${i}"> Phase 3 영상에 구동사 표시
+            </label>
+          </div>` : ''}
         </div>
       </div>`;
     el.appendChild(card);
@@ -337,6 +344,8 @@ function playSegment(i, start, end) {
 async function startBuild() {
   const indices = [...document.querySelectorAll('.s-check:checked')]
     .map(el => parseInt(el.id.replace('chk-', '')));
+  const phrasalIndices = [...document.querySelectorAll('.pv-check:checked')]
+    .map(el => parseInt(el.id.replace('pvchk-', '')));
 
   const n = parseInt(document.getElementById('reps').value);
   document.getElementById('buildSection').style.display = 'block';
@@ -349,7 +358,7 @@ async function startBuild() {
   const res = await fetch('/build', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job_id: jobId, sentence_indices: indices, repeat_count: n }),
+    body: JSON.stringify({ job_id: jobId, sentence_indices: indices, phrasal_indices: phrasalIndices, repeat_count: n }),
   });
   const { build_id } = await res.json();
 
@@ -381,6 +390,7 @@ function setBuildProg(p, msg) {
 /* ── 초기화 ── */
 function resetSelection() {
   document.querySelectorAll('.s-check').forEach(el => el.checked = false);
+  document.querySelectorAll('.pv-check').forEach(el => el.checked = false);
   document.querySelectorAll('.sentence-card').forEach(el =>
     el.classList.remove('checked', 'playing'));
   document.getElementById('buildSection').style.display = 'none';
