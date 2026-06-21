@@ -192,7 +192,7 @@ video{width:100%;display:block;max-height:340px}
       <!-- 선택 툴바 -->
       <div class="sel-bar">
         <div class="sel-count">
-          <div><strong id="selNum">0</strong>개 선택됨</div>
+          <div>총 <strong id="totalNum">0</strong>개에 <strong id="selNum">0</strong>개 선택됨</div>
           <span class="sel-hint" id="selHint">원하는 문장을 선택하고 영상을 만드세요</span>
         </div>
         <button class="btn-make" id="makeBtn" disabled onclick="startBuild()">영상 만들기</button>
@@ -417,7 +417,9 @@ function applyFilter() {
 
 function updateCount() {
   const n = document.querySelectorAll('.s-check:checked').length;
+  const total = document.querySelectorAll('.s-check').length;
   document.getElementById('selNum').textContent = n;
+  document.getElementById('totalNum').textContent = total;
   document.getElementById('makeBtn').disabled = n === 0;
   document.getElementById('selHint').textContent =
     n === 0 ? '원하는 문장을 선택하고 영상을 만드세요'
