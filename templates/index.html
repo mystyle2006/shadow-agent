@@ -352,7 +352,6 @@ function renderSentences(list) {
     const card = document.createElement('div');
     card.className = 'sentence-card';
     card.id = `card-${i}`;
-    card.onclick = e => { if (!e.target.closest('.play-btn,.time-adjust')) toggleCheck(i); };
     card.innerHTML = `
       <div class="s-top">
         <input type="checkbox" class="s-check" id="chk-${i}" onchange="toggleCheck(${i})">
@@ -363,13 +362,13 @@ function renderSentences(list) {
           <div class="s-meta">
             <div class="time-adjust">
               <span class="ta-label">시작</span>
-              <button class="ta-btn" onclick="nudgeTime(${i},'start',-0.3)">−</button>
+              <button class="ta-btn" onclick="nudgeTime(${i},'start',-0.1)">−</button>
               <span class="ta-val" id="t-start-${i}">${s.start.toFixed(1)}</span>
-              <button class="ta-btn" onclick="nudgeTime(${i},'start',0.3)">+</button>
+              <button class="ta-btn" onclick="nudgeTime(${i},'start',0.1)">+</button>
               <span class="ta-label">끝</span>
-              <button class="ta-btn" onclick="nudgeTime(${i},'end',-0.3)">−</button>
+              <button class="ta-btn" onclick="nudgeTime(${i},'end',-0.1)">−</button>
               <span class="ta-val" id="t-end-${i}">${s.end.toFixed(1)}</span>
-              <button class="ta-btn" onclick="nudgeTime(${i},'end',0.3)">+</button>
+              <button class="ta-btn" onclick="nudgeTime(${i},'end',0.1)">+</button>
               <span class="ta-dur" id="t-dur-${i}">(${(s.end-s.start).toFixed(1)}초)</span>
               <button class="ta-reset" onclick="resetTime(${i})" title="원래 시간으로">↺</button>
             </div>
@@ -392,7 +391,6 @@ function renderSentences(list) {
 function toggleCheck(i) {
   const chk = document.getElementById(`chk-${i}`);
   const card = document.getElementById(`card-${i}`);
-  chk.checked = !chk.checked;
   card.classList.toggle('checked', chk.checked);
   updateCount();
   applyFilter();
