@@ -11,6 +11,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 h1{font-size:1.4rem;color:#fff;margin-bottom:.2rem}
 .sub{color:#555;font-size:.82rem;margin-bottom:1.5rem}
 
+/* 탭 */
+.tab-nav{display:flex;gap:.25rem;margin-bottom:1.25rem;border-bottom:1px solid #1e1e1e}
+.tab-btn{flex:1;padding:.75rem 1rem;background:none;border:none;color:#666;font-size:.9rem;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab-btn:hover{color:#aaa}
+.tab-btn.active{color:#3b82f6;border-bottom-color:#3b82f6}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+.empty-state{text-align:center;color:#555;padding:3rem 1rem;font-size:.88rem}
+.empty-state .es-ico{font-size:2rem;margin-bottom:.6rem}
+
 .card{background:#161616;border:1px solid #222;border-radius:12px;padding:1.25rem;margin-bottom:.875rem}
 .label{display:block;font-size:.78rem;color:#777;margin-bottom:.45rem}
 .upload{border:2px dashed #2a2a2a;border-radius:8px;padding:1.75rem 1rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
@@ -109,6 +119,12 @@ video{width:100%;display:block;max-height:340px}
 </head>
 <body>
 <div class="wrap">
+  <div class="tab-nav">
+    <button class="tab-btn active" data-tab="shadowing" onclick="switchTab('shadowing')">🎧 쉐도잉</button>
+    <button class="tab-btn" data-tab="conquer" onclick="switchTab('conquer')">🏆 정복하기</button>
+  </div>
+
+  <div id="tab-shadowing" class="tab-panel active">
   <h1>🎧 쉐도잉 영상 생성기</h1>
   <p class="sub">AI가 문장과 뜻을 추출하면 원하는 것을 선택해 나만의 쉐도잉 영상을 만드세요</p>
 
@@ -217,9 +233,24 @@ video{width:100%;display:block;max-height:340px}
     <!-- 문장 목록 -->
     <div id="sentenceList"></div>
   </div>
+  </div>
+
+  <div id="tab-conquer" class="tab-panel">
+    <h1>🏆 정복하기</h1>
+    <p class="sub">다른 방식으로 공부하는 탭입니다</p>
+    <div class="empty-state">
+      <div class="es-ico">🚧</div>
+      아직 준비 중입니다. 곧 추가될 예정이에요.
+    </div>
+  </div>
 </div>
 
 <script>
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+}
+
 let file = null, jobId = null, buildPollId = null;
 let endCheckId = null, currentPlayBtn = null, currentPlayCard = null;
 let adjustedTimes = [], origTimes = [];
